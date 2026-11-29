@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY . .
 
 # Ensure storage directories exist and have proper permissions
-RUN mkdir -p uploads/verification uploads/listings \
+RUN mkdir -p uploads/verification uploads/listings uploads/products \
     && chown -R appuser:appgroup /app
 
 # Switch to non-root user
