@@ -20,6 +20,7 @@ from app.models.listing import (
     ProduceCategory,
     ProduceListing,
 )
+from app.models.order import InventoryAdjustment
 from app.models.user import User
 
 
@@ -78,6 +79,22 @@ class ListingRepository:
         if not include_deleted:
             query = query.filter(ProduceListing.is_deleted.is_(False))
         return query.first()
+
+    def lock_listing(
+        self,
+        listing_id: uuid.UUID,
+        include_deleted: bool = False,
+    ) -> Optional[ProduceListing]:
+        """Acquire a PostgreSQL FOR UPDATE row lock on a ProduceListing."""
+        stmt = (
+            select(ProduceListing)
+            .where(ProduceListing.id == listing_id)
+            .with_for_update(of=ProduceListing)
+            .execution_options(populate_existing=True)
+        )
+        if not include_deleted:
+            stmt = stmt.where(ProduceListing.is_deleted.is_(False))
+        return self.db.execute(stmt).scalar_one_or_none()
 
     def list_farmer_listings(
         self,
@@ -229,21 +246,43 @@ class ListingRepository:
 
         return listings, total_count
 
-    def update_listing(self, listing: ProduceListing, data: Dict[str, Any]) -> ProduceListing:
+    def update_listing(
+        self,
+        listing: ProduceListing,
+        data: Dict[str, Any],
+        *,
+        commit: bool = True,
+    ) -> ProduceListing:
         """Update fields on a produce listing."""
         for key, value in data.items():
             setattr(listing, key, value)
-        self.db.commit()
-        self.db.refresh(listing)
+        if commit:
+            self.db.commit()
+            self.db.refresh(listing)
+        else:
+            self.db.flush()
         return listing
 
-    def soft_delete_listing(self, listing: ProduceListing) -> ProduceListing:
+    def add_inventory_adjustment(self, adjustment: InventoryAdjustment) -> None:
+        """Stage an append-only inventory adjustment record within the active transaction."""
+        self.db.add(adjustment)
+        self.db.flush()
+
+    def soft_delete_listing(
+        self,
+        listing: ProduceListing,
+        *,
+        commit: bool = True,
+    ) -> ProduceListing:
         """Mark a listing as soft deleted and set status to closed."""
         listing.is_deleted = True
         listing.deleted_at = datetime.now(timezone.utc)
         listing.status = STATUS_CLOSED
-        self.db.commit()
-        self.db.refresh(listing)
+        if commit:
+            self.db.commit()
+            self.db.refresh(listing)
+        else:
+            self.db.flush()
         return listing
 
     # -----------------------------------------------------------------------

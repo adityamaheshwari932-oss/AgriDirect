@@ -191,6 +191,15 @@ class OrderCreateRequest(BaseOrderSchema):
     delivery_notes: Optional[str] = Field(default=None, max_length=1000, description="Buyer special handling instructions or dispatch requirements")
     idempotency_key: Optional[str] = Field(default=None, max_length=128, description="Client idempotency token preventing duplicate submissions")
 
+    @field_validator("idempotency_key")
+    @classmethod
+    def normalize_idempotency_key(cls, value: Optional[str]) -> Optional[str]:
+        """Trim and coerce blank/whitespace idempotency keys to None."""
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
 
 # ---------------------------------------------------------------------------
 # Order Cancellation (Batch 2)

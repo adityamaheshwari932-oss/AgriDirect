@@ -10,14 +10,14 @@ Architecture notes (from AGENTS.md):
 - Database connectivity is established in app/db/session.py (Phase 1)
 """
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
-import fastapi
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.config import Settings, get_settings
 from app.db.session import close_db, init_db
 
 # ---------------------------------------------------------------------------
@@ -37,6 +37,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     try:
         # --- Startup ---
+        resolved = getattr(app.state, "settings", None) or get_settings()
+        if resolved.app_env == "production":
+            # Ensure production security invariants remain valid at ASGI startup
+            Settings.secret_key_must_be_valid(resolved.secret_key)
         init_db()
         yield
     finally:
@@ -48,12 +52,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # Application factory
 # ---------------------------------------------------------------------------
 
-def create_app() -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application.
+
+    Args:
+        settings: Optional pre-validated Settings object (defaults to get_settings()).
 
     Returns:
         A fully configured FastAPI application instance.
     """
+    resolved_settings = settings or get_settings()
+    is_production = resolved_settings.app_env == "production"
+
     app = FastAPI(
         title="AgriDirect API",
         summary="B2B agricultural marketplace connecting farmers with commercial buyers.",
@@ -65,29 +75,23 @@ def create_app() -> FastAPI:
             "supplementary UX only."
         ),
         version="0.1.0",
-        # OpenAPI docs are available in development; disable in production via env var (Phase 1).
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
         lifespan=lifespan,
     )
+    app.state.settings = resolved_settings
 
     # -----------------------------------------------------------------------
-    # CORS — explicitly configured.
-    # Wildcard origins are permitted here only for local development.
-    # Phase 1 will replace this with origins read from environment variables.
+    # CORS — loaded from validated environment configuration.
+    # Development/testing defaults apply only when APP_ENV != "production".
     # -----------------------------------------------------------------------
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "http://localhost:5174",
-            "http://127.0.0.1:5173",
-            "http://127.0.0.1:5174",
-        ],  # Vite dev server
+        allow_origins=resolved_settings.get_cors_allowed_origins(),
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=resolved_settings.cors_allow_methods,
+        allow_headers=resolved_settings.cors_allow_headers,
     )
 
     # -----------------------------------------------------------------------
@@ -102,7 +106,8 @@ def create_app() -> FastAPI:
     from app.analytics.routes import router as analytics_router
     from app.auth.routes import router as auth_router
     from app.chat.routes import router as chat_router
-    from app.listings.routes import products_router, router as listings_router
+    from app.listings.routes import products_router
+    from app.listings.routes import router as listings_router
     from app.notifications.routes import router as notifications_router
     from app.offers.routes import router as offers_router
     from app.orders.routes import router as orders_router

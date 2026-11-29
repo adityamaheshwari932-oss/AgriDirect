@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import fastapi
 from fastapi import HTTPException, status
 
 from app.models.notification import Notification
@@ -286,6 +287,7 @@ class TransporterService:
         Direct unilateral transporter assignment via transporter_user_id is disabled;
         all transporter assignments must complete bilateral connection-request approval.
         """
+        # Lock Order row (Tier 2) so concurrent cancellation/completion serialize cleanly
         order = self.repository.lock_order(order_id)
         if not order:
             raise HTTPException(
@@ -327,15 +329,12 @@ class TransporterService:
             )
 
         if payload.transport_status is not None:
-            if (
-                order.status == "cancelled"
-                and payload.transport_status in ("assigned", "in_transit", "delivered", "none")
-            ):
+            if order.status in ("cancelled", "completed", "disputed"):
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
                         f"Cannot update transport_status to '{payload.transport_status}' "
-                        "because the order has been cancelled"
+                        f"because the order is '{order.status}'"
                     ),
                 )
             if (
@@ -349,19 +348,43 @@ class TransporterService:
                         "a transporter is assigned via bilateral approval"
                     ),
                 )
-            if (
-                order.transport_status == "cancelled"
-                and payload.transport_status in ("assigned", "in_transit", "delivered")
-            ):
+            current_t_status = order.transport_status or "none"
+            if current_t_status == "cancelled" and payload.transport_status != "cancelled":
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_409_CONFLICT,
                     detail="Cannot resume active transport status after transport has been cancelled",
                 )
+            if payload.transport_status != current_t_status:
+                permitted_targets = {
+                    "none": (
+                        {"assigned", "cancelled"}
+                        if order.transporter_id is None
+                        else {"assigned", "in_transit", "delivered", "cancelled"}
+                    ),
+                    "assigned": {"in_transit", "delivered", "cancelled"},
+                    "in_transit": {"delivered", "cancelled"},
+                    "delivered": set(),
+                    "cancelled": set(),
+                }
+                if payload.transport_status not in permitted_targets.get(current_t_status, set()):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            f"Invalid transport_status transition from '{current_t_status}' "
+                            f"to '{payload.transport_status}'"
+                        ),
+                    )
             order.transport_status = payload.transport_status
-            if payload.transport_status == "delivered" and order.delivery_status != "completed":
-                order.delivery_status = "completion_marked"
+            # Note: Marking physical transport as 'delivered' records logistics state only;
+            # Order.delivery_status / Order.status still require official order-party
+            # mark_delivery_completed + acknowledge_delivery workflow.
 
         if payload.delivery_notes is not None:
+            if order.status in ("cancelled", "completed"):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Cannot modify transport delivery notes on a '{order.status}' order",
+                )
             if order.delivery_notes:
                 order.delivery_notes += f"\n[Transport Update]: {payload.delivery_notes}"
             else:
@@ -765,6 +788,79 @@ class TransporterService:
         page_size: int = 20,
     ) -> TransportConnectionRequestListResponse:
         """List transportation connection requests scoped to the authenticated user."""
+        order = None
+        if order_id is not None:
+            order = self.repository.get_order_by_id(order_id)
+            if not order:
+                raise HTTPException(
+                    status_code=fastapi.status.HTTP_404_NOT_FOUND,
+                    detail="Associated order not found",
+                )
+            if current_user.role in ("farmer", "buyer"):
+                if current_user.id not in (order.buyer_id, order.farmer_id):
+                    raise HTTPException(
+                        status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                        detail="You do not have permission to view transport requests for this order",
+                    )
+            elif current_user.role == "transporter":
+                if (
+                    order.transporter_id != current_user.id
+                    and not self.repository.transporter_has_request_for_order(
+                        current_user.id, order_id
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                        detail="You do not have permission to view transport requests for this order",
+                    )
+            elif current_user.role != "admin":
+                raise HTTPException(
+                    status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                    detail="You do not have permission to view transport requests for this order",
+                )
+
+        offer = None
+        if offer_id is not None:
+            offer = self.repository.get_offer_by_id(offer_id)
+            if not offer:
+                raise HTTPException(
+                    status_code=fastapi.status.HTTP_404_NOT_FOUND,
+                    detail="Associated offer proposal not found",
+                )
+            if current_user.role in ("farmer", "buyer"):
+                if current_user.id not in (offer.sender_id, offer.recipient_id):
+                    raise HTTPException(
+                        status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                        detail="You do not have permission to view transport requests for this offer",
+                    )
+            elif current_user.role == "transporter":
+                if not self.repository.transporter_has_request_for_offer(
+                    current_user.id, offer_id
+                ):
+                    raise HTTPException(
+                        status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                        detail="You do not have permission to view transport requests for this offer",
+                    )
+            elif current_user.role != "admin":
+                raise HTTPException(
+                    status_code=fastapi.status.HTTP_403_FORBIDDEN,
+                    detail="You do not have permission to view transport requests for this offer",
+                )
+
+        if (
+            order is not None
+            and offer is not None
+            and (
+                order.source_offer_id is None
+                or order.source_offer_id != offer.id
+                or {offer.sender_id, offer.recipient_id} != {order.buyer_id, order.farmer_id}
+            )
+        ):
+            raise HTTPException(
+                status_code=fastapi.status.HTTP_400_BAD_REQUEST,
+                detail="Provided offer_id does not match the associated order's source offer",
+            )
+
         offset = (page - 1) * page_size
         total, requests = self.repository.list_connection_requests(
             user_id=current_user.id,

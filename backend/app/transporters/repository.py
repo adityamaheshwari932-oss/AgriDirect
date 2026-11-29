@@ -7,7 +7,7 @@ ServiceArea, and Order transport coordination.
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.notification import Notification
@@ -388,27 +388,26 @@ class TransporterRepository:
         if role == "transporter":
             query = query.filter(TransportConnectionRequest.transporter_id == user_id)
         elif role in ("farmer", "buyer"):
-            # Can see requests where they are requester, or participant on the order/offer
-            if order_id:
-                query = query.filter(TransportConnectionRequest.order_id == order_id)
-            elif offer_id:
-                query = query.filter(TransportConnectionRequest.offer_id == offer_id)
-            else:
-                query = query.outerjoin(TransportConnectionRequest.order).outerjoin(TransportConnectionRequest.offer).filter(
-                    or_(
-                        TransportConnectionRequest.requester_id == user_id,
-                        Order.buyer_id == user_id,
-                        Order.farmer_id == user_id,
-                        Offer.sender_id == user_id,
-                        Offer.recipient_id == user_id,
-                    )
+            # Always scope requests to participant ownership regardless of optional filters.
+            query = query.outerjoin(TransportConnectionRequest.order).outerjoin(
+                TransportConnectionRequest.offer
+            ).filter(
+                or_(
+                    TransportConnectionRequest.requester_id == user_id,
+                    Order.buyer_id == user_id,
+                    Order.farmer_id == user_id,
+                    and_(
+                        TransportConnectionRequest.order_id.is_(None),
+                        or_(Offer.sender_id == user_id, Offer.recipient_id == user_id),
+                    ),
                 )
+            )
         elif role != "admin":
             query = query.filter(TransportConnectionRequest.requester_id == user_id)
 
-        if order_id and role not in ("farmer", "buyer"):
+        if order_id is not None:
             query = query.filter(TransportConnectionRequest.order_id == order_id)
-        if offer_id and role not in ("farmer", "buyer"):
+        if offer_id is not None:
             query = query.filter(TransportConnectionRequest.offer_id == offer_id)
 
         if status:
@@ -423,6 +422,34 @@ class TransporterRepository:
             .all()
         )
         return total, results
+
+    def transporter_has_request_for_order(
+        self, transporter_id: uuid.UUID, order_id: uuid.UUID
+    ) -> bool:
+        """Check whether a transporter has any connection request referencing order_id."""
+        return (
+            self.db.query(TransportConnectionRequest.id)
+            .filter(
+                TransportConnectionRequest.transporter_id == transporter_id,
+                TransportConnectionRequest.order_id == order_id,
+            )
+            .first()
+            is not None
+        )
+
+    def transporter_has_request_for_offer(
+        self, transporter_id: uuid.UUID, offer_id: uuid.UUID
+    ) -> bool:
+        """Check whether a transporter has any connection request referencing offer_id."""
+        return (
+            self.db.query(TransportConnectionRequest.id)
+            .filter(
+                TransportConnectionRequest.transporter_id == transporter_id,
+                TransportConnectionRequest.offer_id == offer_id,
+            )
+            .first()
+            is not None
+        )
 
     def save_connection_request(
         self, request: TransportConnectionRequest

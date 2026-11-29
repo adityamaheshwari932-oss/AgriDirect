@@ -340,6 +340,30 @@ class OrderService:
 
         return self._to_detail_response(order)
 
+    def _resolve_idempotent_order(
+        self,
+        existing: Order,
+        current_user: User,
+        payload: OrderCreateRequest,
+    ) -> OrderDetailResponse:
+        """Validate ownership and payload match for an existing idempotency key."""
+        if existing.buyer_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Idempotency key was used by another account",
+            )
+        if existing.items:
+            first_item = existing.items[0]
+            if (
+                first_item.listing_id != payload.listing_id
+                or Decimal(str(first_item.quantity)) != Decimal(str(payload.quantity))
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Idempotency key has already been used with a different order payload",
+                )
+        return self.get_order_detail(current_user, existing.id)
+
     def create_direct_order(
         self,
         current_user: User,
@@ -348,17 +372,23 @@ class OrderService:
         """Create a direct purchase order against an active produce listing with strict inventory deduction and idempotency."""
         self._ensure_active_verified(current_user, required_role="buyer")
 
-        # 1. Idempotency Check: if client supplied idempotency_key, return existing order safely
-        if payload.idempotency_key:
-            existing = self.repo.get_by_idempotency_key(payload.idempotency_key)
-            if existing:
-                if existing.buyer_id != current_user.id and current_user.role != "admin":
+        # 1. Normalize and validate idempotency key cleanly before any DB writes
+        normalized_key: Optional[str] = None
+        if payload.idempotency_key is not None:
+            stripped_key = payload.idempotency_key.strip()
+            if stripped_key:
+                if len(stripped_key) > 128:
                     raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Idempotency key was used by another account",
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail="idempotency_key must not exceed 128 characters",
                     )
-                # Return the existing order cleanly without duplicate deduction or error
-                return self.get_order_detail(current_user, existing.id)
+                normalized_key = stripped_key
+        payload.idempotency_key = normalized_key
+
+        if normalized_key:
+            existing = self.repo.get_by_idempotency_key(normalized_key)
+            if existing:
+                return self._resolve_idempotent_order(existing, current_user, payload)
 
         # 2. Acquire Tier 3 exclusive row lock on ProduceListing
         listing = self.repo.lock_listing(payload.listing_id)
@@ -367,6 +397,13 @@ class OrderService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Produce listing '{payload.listing_id}' not found",
             )
+
+        # Re-check idempotency after lock acquisition in case a concurrent duplicate
+        # committed and consumed remaining stock while we waited for the lock.
+        if normalized_key:
+            existing = self.repo.get_by_idempotency_key(normalized_key)
+            if existing:
+                return self._resolve_idempotent_order(existing, current_user, payload)
 
         if listing.status != STATUS_ACTIVE:
             raise HTTPException(
@@ -459,16 +496,11 @@ class OrderService:
         except IntegrityError as exc:
             self.db.rollback()
             # If an idempotency key was supplied, check whether another concurrent transaction
-            # already committed the exact same order. If so, return the committed order safely.
-            if payload.idempotency_key:
-                existing = self.repo.get_by_idempotency_key(payload.idempotency_key)
+            # already committed an order with that key.
+            if normalized_key:
+                existing = self.repo.get_by_idempotency_key(normalized_key)
                 if existing:
-                    if existing.buyer_id != current_user.id and current_user.role != "admin":
-                        raise HTTPException(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Idempotency key was used by another account",
-                        )
-                    return self.get_order_detail(current_user, existing.id)
+                    return self._resolve_idempotent_order(existing, current_user, payload)
             # Re-raise original database integrity failure if unrelated
             raise exc
 
@@ -1332,6 +1364,11 @@ class OrderService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Cannot arrange delivery for order in '{order.status}' status",
             )
+        if order.delivery_status in (DELIVERY_STATUS_COMPLETION_MARKED, DELIVERY_STATUS_COMPLETED):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot modify delivery arrangements when delivery status is '{order.delivery_status}'",
+            )
 
         now_utc = datetime.now(timezone.utc)
         order.delivery_method = payload.delivery_method
@@ -1439,6 +1476,30 @@ class OrderService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="The party who marked delivery completion cannot acknowledge their own completion",
+            )
+
+        if order.status == ORDER_STATUS_CANCELLED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot acknowledge delivery for a cancelled order",
+            )
+        if order.status == ORDER_STATUS_DISPUTED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot acknowledge delivery while order is disputed; resolve the dispute first",
+            )
+        if order.status == ORDER_STATUS_COMPLETED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Delivery has already been completed for this order",
+            )
+        if order.status != ORDER_STATUS_DELIVERY_ARRANGED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot acknowledge delivery for order in '{order.status}' status; "
+                    "order must be in 'delivery_arranged' status"
+                ),
             )
 
         if order.delivery_status != DELIVERY_STATUS_COMPLETION_MARKED:

@@ -67,8 +67,20 @@ def create_direct_order(
     current_user: User = Depends(require_verified_user),
     service: OrderService = Depends(get_order_service),
 ) -> OrderDetailResponse:
-    if x_idempotency_key and not payload.idempotency_key:
-        payload.idempotency_key = x_idempotency_key
+    if x_idempotency_key is not None:
+        normalized_header = x_idempotency_key.strip() or None
+        if normalized_header is not None:
+            if len(normalized_header) > 128:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="X-Idempotency-Key must not exceed 128 characters",
+                )
+            if payload.idempotency_key is not None and payload.idempotency_key != normalized_header:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Conflicting idempotency keys provided in header and body",
+                )
+            payload.idempotency_key = normalized_header
     return service.create_direct_order(current_user=current_user, payload=payload)
 
 
