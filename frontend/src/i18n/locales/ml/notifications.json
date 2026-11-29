@@ -8,5 +8,6 @@
   "type_order": "ഓർഡർ അപ്‌ഡേറ്റ്",
   "type_offer": "ഓഫർ അറിയിപ്പ്",
   "type_verification": "സ്ഥിരീകരണ നില",
-  "type_system": "സിസ്റ്റം അറിയിപ്പ്"
+  "type_system": "സിസ്റ്റം അറിയിപ്പ്",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

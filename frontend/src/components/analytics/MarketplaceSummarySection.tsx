@@ -9,7 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { PrivacySuppressionBadge } from "./PrivacySuppressionBadge";
 import type { MarketSummaryResponse, DemandSummaryResponse } from "../../types/analytics";
-import { formatNumber } from "../../utils/formatters";
+import { formatCurrency, formatNumber } from "../../utils/formatters";
 
 interface MarketplaceSummarySectionProps {
   marketSummary?: MarketSummaryResponse | null;
@@ -46,19 +46,39 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
     );
   }
 
+  const listedSupply = marketSummary?.listed_supply;
+  const realizedTrades = marketSummary?.realized_trades;
+  const activeDemand = demandSummary?.active_demand;
+  const concludedAudit = demandSummary?.concluded_demand_audit;
+
+  const activePrivacy = marketSummary
+    ? realizedTrades?.privacy.is_suppressed
+      ? realizedTrades.privacy
+      : listedSupply?.privacy ?? realizedTrades?.privacy
+    : activeDemand?.privacy;
+
+  const activeProvenance = marketSummary?.provenance ?? demandSummary?.provenance;
+
+  const renderCountOrBand = (count?: number | null, band?: string | null) => {
+    if (count !== null && count !== undefined) {
+      return formatNumber(count);
+    }
+    return band ?? t("analytics:suppressed", "Suppressed");
+  };
+
   return (
     <div className="space-y-6">
       {/* Privacy and Provenance Header Banner */}
-      {marketSummary?.privacy && (
+      {(activePrivacy || activeProvenance) && (
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-secondary/30 border border-border text-xs">
-          <PrivacySuppressionBadge privacy={marketSummary.privacy} />
-          {marketSummary.provenance && (
+          {activePrivacy && <PrivacySuppressionBadge privacy={activePrivacy} />}
+          {activeProvenance && (
             <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" />
               <span>
                 {t("analytics:geo_scope", "Geographic scope:")}{" "}
                 <span className="font-semibold capitalize text-foreground">
-                  {marketSummary.provenance.geographic_level_applied}
+                  {activeProvenance.geographic_level_applied}
                 </span>
               </span>
             </div>
@@ -68,8 +88,8 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
 
       {/* Realized Market Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Active Supply */}
-        {marketSummary && (
+        {/* Listed Supply */}
+        {listedSupply && (
           <div className="bg-card p-5 rounded-xl border border-border shadow-xs space-y-3">
             <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               <span>{t("analytics:active_supply", "Active Supply")}</span>
@@ -77,28 +97,29 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
             </div>
             <div>
               <div className="text-3xl font-extrabold text-foreground">
-                {marketSummary.active_supply.total_listings_count}
+                {renderCountOrBand(listedSupply.total_listings_count, listedSupply.total_listings_band)}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {t("analytics:active_listings", "Active produce listings")}
               </p>
             </div>
-            {marketSummary.active_supply.total_available_quantity && (
-              <div className="text-xs text-foreground pt-2 border-t border-border/50">
-                <span className="text-muted-foreground">
-                  {t("analytics:available_volume", "Available volume:")}{" "}
-                </span>
-                <span className="font-semibold">
-                  {formatNumber(marketSummary.active_supply.total_available_quantity)}{" "}
-                  {marketSummary.active_supply.measurement_unit || "kg"}
-                </span>
-              </div>
-            )}
+            {listedSupply.total_listed_quantity !== null &&
+              listedSupply.total_listed_quantity !== undefined && (
+                <div className="text-xs text-foreground pt-2 border-t border-border/50">
+                  <span className="text-muted-foreground">
+                    {t("analytics:available_volume", "Available volume:")}{" "}
+                  </span>
+                  <span className="font-semibold">
+                    {formatNumber(listedSupply.total_listed_quantity)}{" "}
+                    {listedSupply.unit || "kg"}
+                  </span>
+                </div>
+              )}
           </div>
         )}
 
         {/* Realized Trades & Volume */}
-        {marketSummary && (
+        {realizedTrades && (
           <div className="bg-card p-5 rounded-xl border border-border shadow-xs space-y-3">
             <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               <span>{t("analytics:settled_trades", "Settled Trades")}</span>
@@ -106,45 +127,49 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
             </div>
             <div>
               <div className="text-3xl font-extrabold text-foreground">
-                {marketSummary.realized_trades.total_orders_count}
+                {renderCountOrBand(realizedTrades.total_trades_count, realizedTrades.total_trades_band)}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {t("analytics:concluded_orders", "Concluded orders")}
               </p>
             </div>
-            {marketSummary.realized_trades.total_quantity_traded && (
-              <div className="text-xs text-foreground pt-2 border-t border-border/50">
-                <span className="text-muted-foreground">
-                  {t("analytics:volume_traded", "Volume traded:")}{" "}
-                </span>
-                <span className="font-semibold">
-                  {formatNumber(marketSummary.realized_trades.total_quantity_traded)}{" "}
-                  {marketSummary.realized_trades.measurement_unit || "kg"}
-                </span>
-              </div>
-            )}
+            {realizedTrades.total_quantity_traded !== null &&
+              realizedTrades.total_quantity_traded !== undefined && (
+                <div className="text-xs text-foreground pt-2 border-t border-border/50">
+                  <span className="text-muted-foreground">
+                    {t("analytics:volume_traded", "Volume traded:")}{" "}
+                  </span>
+                  <span className="font-semibold">
+                    {formatNumber(realizedTrades.total_quantity_traded)}{" "}
+                    {realizedTrades.unit || "kg"}
+                  </span>
+                </div>
+              )}
           </div>
         )}
 
         {/* Realized Price Indices / VWAP */}
-        {marketSummary && (
+        {realizedTrades && (
           <div className="bg-card p-5 rounded-xl border border-border shadow-xs space-y-3">
             <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               <span>{t("analytics:vwap_benchmark", "VWAP Benchmark")}</span>
               <TrendingUp className="w-4 h-4 text-blue-600" />
             </div>
             <div>
-              {marketSummary.privacy.vwap_suppressed || !marketSummary.realized_trades.vwap ? (
+              {realizedTrades.privacy.vwap_suppressed ||
+              realizedTrades.vwap === null ||
+              realizedTrades.vwap === undefined ? (
                 <div className="text-base font-bold text-amber-600 py-1">
                   {t("analytics:suppressed_confidentiality", "[Suppressed for Confidentiality]")}
                 </div>
               ) : (
                 <div className="text-3xl font-extrabold text-foreground">
-                  ₹{formatNumber(marketSummary.realized_trades.vwap, {
+                  {formatCurrency(realizedTrades.vwap, {
+                    minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
                   <span className="text-xs font-normal text-muted-foreground">
-                    /{marketSummary.realized_trades.measurement_unit || "kg"}
+                    /{realizedTrades.unit || "kg"}
                   </span>
                 </div>
               )}
@@ -152,22 +177,26 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
                 {t("analytics:vwap_desc", "Volume-weighted average realized price")}
               </p>
             </div>
-            {marketSummary.realized_trades.arithmetic_mean &&
-              !marketSummary.privacy.arithmetic_mean_suppressed && (
+            {realizedTrades.arithmetic_mean_price !== null &&
+              realizedTrades.arithmetic_mean_price !== undefined &&
+              !realizedTrades.privacy.arithmetic_mean_suppressed && (
                 <div className="text-xs text-foreground pt-2 border-t border-border/50 flex justify-between">
                   <span className="text-muted-foreground">
                     {t("analytics:mean_price", "Mean Price:")}{" "}
                   </span>
                   <span className="font-semibold">
-                    ₹{Number(marketSummary.realized_trades.arithmetic_mean).toFixed(2)}
+                    {formatCurrency(realizedTrades.arithmetic_mean_price, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </span>
                 </div>
               )}
           </div>
         )}
 
-        {/* Open Demand & Requirements */}
-        {demandSummary && (
+        {/* Active Demand & Concluded Fulfillment Audit */}
+        {activeDemand && concludedAudit && (
           <div className="bg-card p-5 rounded-xl border border-border shadow-xs space-y-3 md:col-span-3">
             <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               <span>{t("analytics:demand_summary", "Commercial Demand Summary")}</span>
@@ -179,7 +208,10 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
                   {t("analytics:active_requirements", "Active Requirements")}
                 </span>
                 <span className="text-2xl font-bold text-foreground">
-                  {demandSummary.open_demand.total_requirements_count}
+                  {renderCountOrBand(
+                    activeDemand.total_requirements_count,
+                    activeDemand.total_requirements_band
+                  )}
                 </span>
               </div>
               <div>
@@ -187,9 +219,10 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
                   {t("analytics:demanded_volume", "Demanded Volume")}
                 </span>
                 <span className="text-2xl font-bold text-foreground">
-                  {demandSummary.open_demand.total_demanded_quantity
-                    ? `${formatNumber(demandSummary.open_demand.total_demanded_quantity)} ${
-                        demandSummary.open_demand.measurement_unit || "kg"
+                  {activeDemand.total_demanded_quantity !== null &&
+                  activeDemand.total_demanded_quantity !== undefined
+                    ? `${formatNumber(activeDemand.total_demanded_quantity)} ${
+                        activeDemand.unit || "kg"
                       }`
                     : t("common:not_available", "N/A")}
                 </span>
@@ -199,7 +232,7 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
                   {t("analytics:approved_fulfillments", "Approved Fulfillments")}
                 </span>
                 <span className="text-2xl font-bold text-emerald-600">
-                  {demandSummary.approved_fulfillment.total_approvals_count}
+                  {formatNumber(concludedAudit.approved_fulfillments_count)}
                 </span>
               </div>
             </div>

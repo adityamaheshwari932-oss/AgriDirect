@@ -8,5 +8,6 @@
   "type_order": "ઓર્ડર અપડેટ",
   "type_offer": "ઓફર દરખાસ્ત",
   "type_verification": "ચકાસણી સ્થિતિ",
-  "type_system": "સિસ્ટમ શાસન"
+  "type_system": "સિસ્ટમ શાસન",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

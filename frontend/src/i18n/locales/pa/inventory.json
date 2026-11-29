@@ -7,5 +7,5 @@
   "delta_label": "ਸਟਾਕ ਤਬਦੀਲੀ",
   "audit_reason": "ਆਡਿਟ ਕਾਰਨ",
   "empty_title": "ਕੋਈ ਸਟਾਕ ਤਬਦੀਲੀ ਦਰਜ ਨਹੀਂ",
-  "empty_desc": "ਆਰਡਰਾਂ ਦੀ ਪੁਸ਼ਟੀ ਜਾਂ ਪੂਰਤੀ ਹੋਣ 'ਤੇ ਸਟਾਕ ਰਿਕਾਰਡ ਆਪਣੇ ਆਪ ਬਣਦੇ ਹਨ।"
+  "empty_desc": "Stock ledger records are created automatically when orders are confirmed, fulfilled, or amended."
 }

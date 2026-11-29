@@ -213,5 +213,12 @@
   "cargo_label": "माल:",
   "weight_label": "वजन:",
   "route_label": "मार्ग:",
-  "transporter_note": "वाहतूकदाराची नोंद:"
+  "transporter_note": "वाहतूकदाराची नोंद:",
+  "arranged": "Arranged",
+  "delivered": "Delivered",
+  "in_transit": "In Transit",
+  "load_failed": "Failed to load transporters",
+  "pending_dispatch": "Pending Dispatch",
+  "processing": "Processing...",
+  "request_failed": "Failed to submit transport request."
 }

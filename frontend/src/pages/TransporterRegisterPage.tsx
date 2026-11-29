@@ -171,7 +171,7 @@ export const TransporterRegisterPage: React.FC = () => {
 
   return (
     <AuthLayout
-      title={t("register.transporter_title", "Register as Transportation Provider")}
+      title={t("register.transporter_page_title", "Register as Transportation Provider")}
       subtitle={t(
         "register.transporter_page_subtitle",
         "Offer agricultural transport services directly to commercial buyers and farm producers"

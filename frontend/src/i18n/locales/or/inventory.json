@@ -1,11 +1,11 @@
 {
   "title": "କୃଷି ପଣ୍ଯ ଇନଭେଣ୍ଟ୍ରି ଲେଜାର",
-  "subtitle": "ମଜୁଦ ସମନ୍ବଯ়, ଅର୍ଡର ପୂରଣ ହୋଲ୍ଡ ଏବଂ ମୁକ୍ତିର ଅପରିବର୍ତନୀଯ় ଅଡିଟ ଟ୍ରେଇଲ",
+  "subtitle": "Immutable audit trail of stock adjustments, order fulfillment holds, and releases",
   "current_stock": "ବର୍ତମାନ ଉପଲବ୍ଧ ଲଟ",
-  "allocated_stock": "ସକ୍ରିଯ় ଅର୍ଡରେ ବରାଦ୍ଦକୃତ",
+  "allocated_stock": "Allocated to Active Orders",
   "fulfilled_stock": "ସରବରାହକୃତ ଓ ପ୍ରେରିତ",
   "delta_label": "ସ୍ଟକେର ପରିବର୍ତନ",
   "audit_reason": "ଅଡିଟ ଯୌକ୍ତିକତା",
-  "empty_title": "କୋନୋ ସ୍ଟକ ପରିବର୍ତନ ରେକର୍ଡ କରା ହଯ়ନି",
-  "empty_desc": "ଅର୍ଡର ନିଶ୍ଚିତ ବା ସମ୍ପନ୍ନ ହଲେ ସ୍ବଯ়ଂକ୍ରିଯ়ଭାବେ ସ୍ଟକ ରେକର୍ଡ ତୈରି ହଯ়।"
+  "empty_title": "No Inventory Changes Recorded",
+  "empty_desc": "Stock ledger records are created automatically when orders are confirmed, fulfilled, or amended."
 }

@@ -47,5 +47,36 @@
   "catalog_primary_photo": "பட்டியல் முதன்மைப் புகைப்படம்",
   "thumbnail_n": "சிறுபடம் {{n}}",
   "no_photos_uploaded": "இந்த விளைபொருளுக்கு புகைப்படங்கள் எதுவும் பதிவேற்றப்படவில்லை",
-  "place_direct_order": "Place Order"
+  "place_direct_order": "Place Order",
+  "available_stock": "Available:",
+  "direct_trade_footer": "Direct B2B Agricultural Trade — No Middlemen Markups",
+  "dispatch_available_from": "Dispatch Available From",
+  "farm_operation": "Farm Operation:",
+  "harvest_date": "Harvest Date",
+  "location": "Location:",
+  "make_purchase_offer": "Make Purchase Offer",
+  "message_farmer": "Message Farmer",
+  "my_listings": {
+    "complete_verification": "Complete Verification →",
+    "create_button": "Create Produce Listing",
+    "subtitle": "Manage your harvested supply lots, wholesale pricing, and photos available to commercial buyers",
+    "title": "My Produce Listings",
+    "verification_incomplete": "Producer Verification Incomplete",
+    "verification_warning": "Your account must be verified before active produce lots can be discovered by commercial buyers on the public marketplace. You can prepare drafts in the meantime."
+  },
+  "originating_farm_producer": "Originating Farm & Producer",
+  "produce_description_heading": "Produce Lot Description & Storage",
+  "produce_detail": {
+    "error_title": "Unable to Load Details",
+    "loading": "Retrieving lot specifications and verified farm credentials...",
+    "subtitle": "Official catalog listing published by verified agricultural producer",
+    "title": "Produce Lot Specifications"
+  },
+  "producer_name": "Producer Name:",
+  "rate": "Rate",
+  "status_active": "Active Lot",
+  "status_closed": "Closed",
+  "status_draft": "Draft",
+  "status_partially_sold": "Partially Sold",
+  "wholesale_unit_price": "Wholesale Unit Price"
 }

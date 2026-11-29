@@ -4,9 +4,10 @@
   "unread_count_other": "{{count}}টি অপঠিত জাননী",
   "mark_all_read": "সব পঠিত হিসেবে চিহ্নিত কৰুন",
   "empty_title": "কোনো জাননী নেই",
-  "empty_desc": "আপুনি সম্পূৰ্ণ আপ-টু-ডেট! বাণিজ্যেৰ সতৰ্কতা এখানে প্ৰদৰ্শিত হ'ব।",
+  "empty_desc": "You are completely caught up! Trade alerts and platform updates will appear here.",
   "type_order": "অৰ্ডাৰ আপডেট",
   "type_offer": "প্ৰস্তাব জাননী",
   "type_verification": "সত্যপন অবস্থা",
-  "type_system": "সিস্টেম গভৰ্নেন্স"
+  "type_system": "সিস্টেম গভৰ্নেন্স",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

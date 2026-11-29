@@ -1,13 +1,13 @@
 {
   "title": "व्यापार भागीदार पुनरावलोकने",
-  "subtitle": "व्यवहार विश्वासार्ಹता आणि शेतमाल गुणवत्ता दर्शवणारे द्विपक्षीय कार्यप्रदर्शन रेटिंग",
+  "subtitle": "Bilateral performance ratings reflecting transaction reliability and produce quality",
   "submit_button": "व्यापार पुनरावलोकन सादर करा",
   "overall_rating": "एकूण व्यवहार रेटिंग",
   "quality_rating": "उत्पादन गुणवत्ता आणि प्रतवारी अचूकता",
   "delivery_rating": "लॉजिस्टिक्स आणि वितरण वेळेचे पालन",
   "communication_rating": "संवाद आणि व्यावसायिकता",
   "review_text_label": "तपशीलवार पुनरावलोकन आणि अनुभव",
-  "review_text_placeholder": "वस्तू प्रतवारी, वितरण वेळेचे पालन किंवा देयक विश्वासार्ಹतेबाबत विशिष्ट निरीक्षणे नोंदवा...",
+  "review_text_placeholder": "Share specific observations regarding commodity grading, delivery timeliness, or settlement reliability...",
   "verified_trade_badge": "सत्यापित व्यापार व्यवहार",
   "toast_review_submitted": "आपले पुनरावलोकन भागीदाराच्या सार्वजनिक प्रतिष्ठा नोंदीमध्ये समाविष्ट केले गेले आहे.",
   "submit_modal_title": "व्यवहाराला रेटिंग व पुनरावलोकन द्या",
@@ -35,5 +35,8 @@
   "tag_quality": "गुणवत्ता: {{rating}}/5",
   "tag_accuracy": "अचूकता: {{rating}}/5",
   "tag_communication": "संवाद: {{rating}}/5",
-  "tag_reliability": "विश्वासार्हता: {{rating}}/5"
+  "tag_reliability": "विश्वासार्हता: {{rating}}/5",
+  "rating_aria": "Rating: {{rating}} out of 5 stars",
+  "rating_label": "Rating",
+  "star_count_aria": "{{count}} star"
 }

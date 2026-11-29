@@ -4,9 +4,10 @@
   "unread_count_other": "{{count}} ਅਣਪੜ੍ਹੀਆਂ ਸੂਚਨਾਵਾਂ",
   "mark_all_read": "ਸਾਰੀਆਂ ਪੜ੍ਹੀਆਂ ਵਜੋਂ ਚਿੰਨ੍ਹਿਤ ਕਰੋ",
   "empty_title": "ਕੋਈ ਸੂਚਨਾ ਨਹੀਂ",
-  "empty_desc": "ਤੁਸੀਂ ਪੂਰੀ ਤਰ੍ਹਾਂ ਅੱਪਡੇਟ ਹੋ! ਵਪਾਰਕ ਅਲਰਟ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੇ।",
+  "empty_desc": "You are completely caught up! Trade alerts and platform updates will appear here.",
   "type_order": "ਆਰਡਰ ਅੱਪਡੇਟ",
   "type_offer": "ਪੇਸ਼ਕਸ਼ ਪ੍ਰਸਤਾਵ",
   "type_verification": "ਤਸਦੀਕ ਸਥਿਤੀ",
-  "type_system": "ਸਿਸਟਮ ਨਿਯਮ"
+  "type_system": "ਸਿਸਟਮ ਨਿਯਮ",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

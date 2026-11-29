@@ -1,20 +1,20 @@
 {
   "app": {
     "name": "ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ",
-    "tagline": "ᱥᱨᱟᱥᱨᱤ B2B ᱠৃᱥᱤ ᱵᱟᱬᱤᱡᱭ ᱯᱞᱭᱟᱴᱯᱷᱨᱢ",
-    "subtitle": "ᱠৃᱥᱤ ᱦᱟᱴ",
+    "tagline": "Direct B2B Agricultural Trade Platform",
+    "subtitle": "Agricultural Marketplace",
     "home_aria": "ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱦᱳᱢ",
     "dashboard_home_aria": "ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱰᱮᱥᱵᱳᱨᱰ ᱦᱳᱢ"
   },
   "language_selector": {
     "trigger_label": "ᱵᱷᱟᱥᱟ / Language",
-    "search_placeholder": "ᱵᱷᱟᱥᱟ ᱠᱷᱩঁᱡᱩᱱ / Search language...",
+    "search_placeholder": "Search language / भाषा खोजें...",
     "current_language": "ᱵᱨᱛᱢᱟᱱ ᱵᱷᱟᱥᱟ",
     "dialog_title": "ᱵᱷᱟᱥᱟ ᱱᱤᱨᱵᱟᱪᱱ ᱠᱨᱩᱱ / Select Language",
-    "dialog_aria": "ᱵᱷᱟᱥᱟ ᱱᱤᱨᱵᱟᱪᱱ ᱰᱟᱭ়ᱟᱞᱜ",
+    "dialog_aria": "Language selection dialog",
     "clear_search": "ᱚᱱᱩᱥᱱᱫᱷᱟᱱ ᱜᱮᱫ ᱜᱤᱰᱤ",
     "no_results": "ᱠᱳᱱᱳ ᱵᱷᱟᱥᱟ ᱢᱮᱞᱮᱱᱤ",
-    "all_languages": "ᱥᱝᱵᱤᱫᱷᱟᱱ ᱥᱵᱤᱠৃᱛ ᱒᱓ᱴᱤ ᱵᱷᱟᱥᱟ"
+    "all_languages": "23 Constitutionally Recognized Languages"
   },
   "nav": {
     "overview": "ᱥᱟᱨᱥᱝᱠᱥᱮᱯ",
@@ -33,14 +33,14 @@
     "messages": "ᱠᱷᱚᱵᱚᱨ",
     "analytics": "ᱵᱤᱪᱟᱹᱨ",
     "reports": "ᱨᱤᱯᱳᱨᱴ",
-    "admin_users": "ᱵᱭᱵᱦᱟᱨᱠᱟᱨᱤ ᱱᱤᱭ়ᱱᱛᱨᱬ",
-    "admin_content": "ᱵᱤᱥᱭ়ᱵᱥᱛᱩ ᱱᱤᱭ়ᱱᱛᱨᱬ",
+    "admin_users": "User Moderation",
+    "admin_content": "Content Moderation",
     "admin_verification": "ᱯᱩᱥᱴᱟᱹᱣ ᱥᱟᱨᱤ",
     "admin_audit": "ᱚᱰᱤᱴ ᱞᱜ",
     "admin_analytics": "ᱯᱞᱭᱟᱴᱯᱷᱨᱢ ᱵᱤᱪᱟᱹᱨ",
+    "transportation": "ᱜᱟᱹᱰᱤ ᱪᱟᱞᱟᱣ",
     "open_menu": "ᱢᱮᱱᱩ ᱠᱷᱩᱞᱩᱱ",
-    "close_menu": "ᱢᱮᱱᱩ ᱵᱚᱸᱫᱚ",
-    "transportation": "ᱜᱟᱹᱰᱤ ᱪᱟᱞᱟᱣ"
+    "close_menu": "ᱢᱮᱱᱩ ᱵᱚᱸᱫᱚ"
   },
   "actions": {
     "save": "ᱥᱟᱸᱪᱟᱣ",
@@ -56,18 +56,27 @@
     "back": "ᱛᱟᱭᱚᱢ",
     "next": "ᱞᱟᱦᱟ",
     "close": "ᱵᱚᱸᱫᱚ",
-    "retry": "ᱯᱩᱱᱨᱟᱭ় ᱪᱮᱥᱴᱟ ᱠᱨᱩᱱ",
+    "retry": "Retry",
     "print": "ᱯᱨᱤᱱᱴ ᱠᱨᱩᱱ",
     "refresh": "ᱱᱟᱶᱟ ᱨᱩᱣᱟᱹᱲ",
     "view_all": "ᱥᱵ ᱧᱮᱞ",
     "reset": "ᱨᱤᱥᱮᱴ ᱠᱨᱩᱱ",
     "download": "ᱰᱟᱩᱱᱞᱳᱰ",
     "message": "ᱠᱷᱚᱵᱚᱨ ᱯᱟᱴᱷᱟᱱ",
-    "apply": "ᱯᱨᱭ়ᱳᱜ ᱠᱨᱩᱱ"
+    "apply": "Apply",
+    "back_to_overview": "Back to Overview",
+    "close_dialog": "Close dialog",
+    "dismiss": "Dismiss notification",
+    "reject": "Reject",
+    "reload": "Reload Page",
+    "reset_filters": "Reset Filters",
+    "sign_in": "Sign In",
+    "view": "View",
+    "view_details": "View Details"
   },
   "labels": {
     "loading": "ᱞᱟᱫᱮᱜ ᱠᱟᱱᱟ...",
-    "no_results": "ᱠᱳᱱᱳ ᱯᱷᱞᱟᱯᱷᱞ ᱯᱟᱳᱭ়ᱟ ᱭᱟᱭ়ᱱᱤ",
+    "no_results": "No results found",
     "status": "ᱚᱵᱥᱛᱷᱟ",
     "date": "ᱛᱟᱨᱤᱠᱷ",
     "amount": "ᱯᱨᱤᱢᱟᱬ (ᱴᱟᱠᱟ)",
@@ -87,25 +96,26 @@
     "address": "ᱴᱷᱤᱠᱟᱱᱟ",
     "notes": "ᱱᱳᱴ",
     "justification": "ᱭᱳᱣᱠᱛᱤᱠᱛᱟ",
-    "counterparty": "ᱵᱟᱬᱤᱡᱭᱤᱠ ᱯᱠᱥ"
+    "counterparty": "ᱵᱟᱬᱤᱡᱭᱤᱠ ᱯᱠᱥ",
+    "you": "You"
   },
   "pagination": {
     "showing_results": "{{total}}-ᱮᱨ ᱢᱫᱷᱭᱮ {{count}} ᱨᱮᱠᱨᱰ ᱯᱨᱫᱨᱥᱤᱛ",
-    "showing_page": "ᱯৃᱥᱴᱷᱟ {{page}} / {{totalPages}}",
+    "showing_page": "Page {{page}} of {{totalPages}}",
     "previous": "ᱯᱩᱨᱵᱵᱨᱛᱤ",
     "next": "ᱞᱟᱦᱟ"
   },
   "status": {
-    "active": "ᱥᱠᱨᱤᱭ়",
+    "active": "Active",
     "pending": "ᱚᱯᱮᱠᱥᱢᱟᱬ",
     "pending_review": "ᱯᱨᱭᱟᱞᱳᱪᱱᱟᱫᱷᱤᱱ",
-    "verified": "ᱭᱟᱪᱟᱤᱠৃᱛ",
-    "unverified": "ᱭᱟᱪᱟᱤ ᱠᱨᱟ ᱦᱭ়ᱱᱤ",
+    "verified": "Verified",
+    "unverified": "Not Verified",
     "rejected": "ᱯᱨᱛᱭᱟᱠᱷᱭᱟᱛ",
     "restricted": "ᱥᱤᱢᱟᱵᱫᱫᱷ",
     "suspended": "ᱥᱛᱷᱜᱤᱛ",
     "blocked": "ᱚᱵᱨᱩᱫᱫᱷ",
-    "inactive": "ᱱᱤᱥᱠᱨᱤᱭ়",
+    "inactive": "Inactive",
     "completed": "ᱥᱢᱯᱱᱱ",
     "cancelled": "ᱵᱟᱛᱤᱞ",
     "in_transit": "ᱯᱨᱤᱵᱦᱱᱮ",
@@ -115,7 +125,13 @@
     "resolved": "ᱢᱤᱢᱟᱝᱥᱤᱛ",
     "dismissed": "ᱠᱷᱟᱨᱤᱡ",
     "settled": "ᱱᱤᱥᱯᱱᱱ",
-    "open": "ᱩᱱᱢᱩᱠᱛ"
+    "open": "ᱩᱱᱢᱩᱠᱛ",
+    "confirmed": "Confirmed",
+    "done": "Done",
+    "loading": "Loading alerts...",
+    "next": "Next",
+    "submitting": "Submitting...",
+    "void": "Void"
   },
   "units": {
     "kg": "ᱠᱮᱡᱤ",
@@ -136,16 +152,72 @@
     "symbol": "₹"
   },
   "disclaimer": {
-    "pure_trade": "ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱠৃᱥᱤ ᱩৎᱯᱟᱫᱠ ᱮᱵᱝ ᱵᱟᱬᱤᱡᱭᱤᱠ ᱵᱮᱯᱟᱨᱤᱭᱟᱹ ᱠᱤᱨᱤᱧᱤᱡᱫᱮᱨ ᱢᱫᱷᱭᱮ ᱥᱨᱟᱥᱨᱤ ᱪᱩᱠᱛᱤ ᱥᱦᱡᱛᱨ ᱠᱨᱮ᱾ ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱯᱬᱭᱮᱨ ᱢᱟᱞᱤᱠᱟᱱᱟ ᱨᱟᱠᱷᱮ ᱱᱟ, ᱚᱨᱛᱷ ᱯᱨᱫᱟᱱ ᱯᱨᱠᱨᱤᱭ়ᱟ ᱠᱨᱮ ᱱᱟ ᱮᱵᱝ ᱯᱨᱤᱵᱦᱱ ᱯᱨᱤᱪᱟᱞᱱᱟ ᱠᱨᱮ ᱱᱟ᱾"
+    "pure_trade": "AgriDirect facilitates direct commercial trade contracts between agricultural producers and commercial buyers. AgriDirect does not own produce, process payments, or manage logistics."
   },
   "footer": {
-    "about": "ᱮᱠᱴᱤ ᱥᱵᱪᱪᱷ B2B ᱠৃᱥᱤ ᱦᱟᱴ ᱭᱟ ᱭᱟᱪᱟᱤᱠৃᱛ ᱪᱟᱹᱥᱤᱫᱮᱨ ᱥᱨᱟᱥᱨᱤ ᱵᱟᱬᱤᱡᱭᱤᱠ ᱵᱮᱯᱟᱨᱤᱭᱟᱹ ᱠᱤᱨᱤᱧᱤᱡ, ᱯᱟᱤᱠᱟᱨ ᱮᱵᱝ ᱠᱷᱟᱫᱭ ᱯᱨᱠᱨᱤᱭ়ᱟᱠᱨᱬ ᱩᱫᱭᱳᱜᱮᱨ ᱥᱟᱛᱷᱮ ᱢᱫᱷᱭᱥᱛᱷᱛᱟᱠᱟᱨᱤ ᱪᱷᱟᱰ়ᱟ ᱥᱝᱭᱩᱠᱛ ᱠᱨᱮ᱾",
+    "about": "A transparent B2B agricultural marketplace connecting verified farmers directly with commercial buyers, wholesale procurers, and food enterprises without intermediaries.",
     "marketplace": "ᱦᱟᱴ",
     "farmer_registration": "ᱪᱟᱹᱥᱤ ᱱᱤᱵᱱᱫᱷᱱ",
     "buyer_registration": "ᱵᱟᱬᱤᱡᱭᱤᱠ ᱵᱮᱯᱟᱨᱤᱭᱟᱹ ᱠᱤᱨᱤᱧᱤᱡ ᱱᱤᱵᱱᱫᱷᱱ",
     "account": "ᱚᱭᱟᱠᱟᱩᱱᱴ",
     "choose_role": "ᱵᱷᱩᱢᱤᱠᱟ ᱱᱤᱨᱵᱟᱪᱱ",
     "copyright": "© {{year}} ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱦᱟᱴ᱾ ᱥᱨᱵᱥᱵᱛᱵ ᱥᱝᱨᱠᱥᱤᱛ᱾",
-    "disclaimer": "ᱮᱜᱽᱨᱤᱰᱟᱭᱨᱮᱠᱴ ᱥᱨᱟᱥᱨᱤ ᱵᱟᱬᱤᱡᱭᱤᱠ ᱵᱟᱬᱤᱡᱭ ᱯᱨᱤᱪᱟᱞᱱᱟ ᱥᱦᱡ ᱠᱨᱮ᱾ ᱮᱴᱤ ᱯᱬᱭᱮᱨ ᱢᱟᱞᱤᱠ ᱦᱭ় ᱱᱟ, ᱟᱨᱛᱷᱤᱠ ᱞᱮᱱᱫᱮᱱ ᱥᱢᱯᱟᱫᱱ ᱠᱨᱮ ᱱᱟ ᱵᱟ ᱨᱥᱫ ᱯᱨᱤᱪᱟᱞᱱᱟ ᱠᱨᱮ ᱱᱟ᱾"
-  }
+    "disclaimer": "AgriDirect facilitates direct commercial trade. It does not own produce, process financial payments, or manage logistics."
+  },
+  "add": "Add",
+  "approve": "Approve",
+  "back": "Back",
+  "cancel": "Cancel",
+  "characters": "characters",
+  "close": "Close",
+  "close_dialog": "Close dialog",
+  "decline": "Decline",
+  "dismiss": "Dismiss success message",
+  "dismiss_error": "Dismiss error",
+  "downloading": "Downloading...",
+  "error": "Error",
+  "error_generic": "An unexpected error occurred during registration.",
+  "errors": {
+    "network": "Unable to connect to the server. Please check your network connection.",
+    "unexpected": "An unexpected error occurred while saving your profile."
+  },
+  "filters": {
+    "all": "All"
+  },
+  "module_roadmap_notice": "This module is part of the planned AgriDirect implementation roadmap. Production business workflows and API endpoints for this feature will be integrated in subsequent development stages.",
+  "more": "more",
+  "navigation": {
+    "back_to_home": "Back to AgriDirect Home",
+    "home": "Home"
+  },
+  "network_error_retry": "A network error occurred. Please check your connection and retry.",
+  "no": "No",
+  "none": "None",
+  "not_available": "N/A",
+  "not_found_description": "The page you requested does not exist or may have been moved.",
+  "not_found_title": "404 — Page Not Found",
+  "not_provided": "Not provided",
+  "optional": "Optional",
+  "optional_max_chars": "Optional, max 2000 characters",
+  "optional_tag": "(Optional)",
+  "remove": "Remove",
+  "return_to_dashboard": "Return to Dashboard",
+  "return_to_marketplace": "Return to Marketplace Overview",
+  "roles": {
+    "admin": "Administrator",
+    "buyer": "Buyer",
+    "farmer": "Farmer"
+  },
+  "saving": "Saving...",
+  "select_category_opt": "Select Category (Optional)",
+  "size": "Size",
+  "submitting": "Creating Account...",
+  "success": "Success",
+  "type": "Type",
+  "unable_to_load": "Unable to Load Details",
+  "unavailable": "Unavailable",
+  "under_development": "Under Development",
+  "uploading": "Uploading...",
+  "yes": "Yes",
+  "zero_units": "0 units"
 }

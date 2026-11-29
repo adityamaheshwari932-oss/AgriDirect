@@ -8,5 +8,6 @@
   "type_order": "Order Update",
   "type_offer": "Offer Proposal",
   "type_verification": "Verification Status",
-  "type_system": "System Governance"
+  "type_system": "System Governance",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

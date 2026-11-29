@@ -252,7 +252,15 @@ export const OffersPage: React.FC = () => {
         <ErrorState message={error} onRetry={() => void loadOffers()} />
       ) : filteredOffers.length === 0 ? (
         <EmptyState
-          title={statusFilter ? t("offers:empty_filtered_title", `No ${statusFilter} offers found`) : t("offers:empty_tab_title", `No ${activeTab} proposals yet`)}
+          title={
+            statusFilter
+              ? t("offers:empty_filtered_title", `No ${statusFilter} offers found`, {
+                  status: statusFilter,
+                })
+              : t("offers:empty_tab_title", `No ${activeTab} proposals yet`, {
+                  tab: activeTab,
+                })
+          }
           description={
             activeTab === "received"
               ? t("offers:empty_received_desc", "You have not received any commercial trade proposals matching these filters.")

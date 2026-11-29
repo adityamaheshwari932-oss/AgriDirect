@@ -72,5 +72,6 @@
   "official_finding": "आधिस्यरिक निष्कर्ष एवं स्यर्रवाई:",
   "moderator_in_progress": "मॉडरेटर जांच प्रगति पर है। पुनरावलोकनम् होने के बाद समाधान टिप्पणियां यहां दिखाई देंगी।",
   "filed_on": "दर्ज: {{date}}",
-  "last_updated_on": "अंतिम अपडेट: {{date}}"
+  "last_updated_on": "अंतिम अपडेट: {{date}}",
+  "load_error": "Failed to load reports."
 }

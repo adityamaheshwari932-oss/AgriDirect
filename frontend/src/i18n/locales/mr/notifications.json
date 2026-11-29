@@ -8,5 +8,6 @@
   "type_order": "ऑर्डर अद्यतन",
   "type_offer": "प्रस्ताव सूचना",
   "type_verification": "पडताळणी स्थिती",
-  "type_system": "प्रणाली सूचना"
+  "type_system": "प्रणाली सूचना",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

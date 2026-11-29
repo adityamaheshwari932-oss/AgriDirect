@@ -7,5 +7,5 @@
   "delta_label": "স্টকের পরিবর্তন",
   "audit_reason": "অডিট যৌক্তিকতা",
   "empty_title": "কোনো স্টক পরিবর্তন রেকর্ড করা হয়নি",
-  "empty_desc": "অর্ডার নিশ্চিত বা সম্পন্ন হলে স্বয়ংক্রিয়ভাবে স্টক রেকর্ড তৈরি হয়।"
+  "empty_desc": "Stock ledger records are created automatically when orders are confirmed, fulfilled, or amended."
 }
