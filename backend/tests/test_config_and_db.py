@@ -796,3 +796,85 @@ class TestSettingsEmailNotification:
 
         with pytest.raises(ValidationError, match="SMTP_PORT must be between 1 and 65535"):
             _valid_settings(smtp_port=70000)
+
+
+class TestProductionSecretAndCorsSecurity:
+    """SEC-002: Enforce strong secrets and environment-driven CORS rules."""
+
+    def test_development_configuration_remains_usable(self) -> None:
+        s = _valid_settings(app_env="development")
+        assert s.app_env == "development"
+        origins = s.get_cors_allowed_origins()
+        assert "http://localhost:5174" in origins
+        assert "http://127.0.0.1:5173" in origins
+
+    def test_production_without_secret_key_fails(self) -> None:
+        clean_env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
+        with patch.dict(os.environ, clean_env, clear=True), pytest.raises(ValidationError):
+            Settings(_env_file=None, app_env="production", database_url=_VALID_DB_URL)
+
+    def test_production_with_known_default_secret_fails(self) -> None:
+        empty_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        with pytest.raises(ValidationError, match="insecure default|placeholder"):
+            _valid_settings(app_env="production", secret_key=empty_sha256)
+
+    def test_production_with_valid_secret_succeeds_and_omits_localhost_cors(self) -> None:
+        s = _valid_settings(
+            app_env="production",
+            secret_key="9f" * 32,
+            cors_allowed_origins="https://app.agridirect.example.com",
+        )
+        assert s.get_cors_allowed_origins() == ["https://app.agridirect.example.com"]
+        from app.main import create_app
+
+        prod_app = create_app(settings=s)
+        assert prod_app.docs_url is None
+        assert prod_app.openapi_url is None
+        cors_mw = next(m for m in prod_app.user_middleware if "CORSMiddleware" in str(m.cls))
+        assert cors_mw.kwargs["allow_origins"] == ["https://app.agridirect.example.com"]
+        assert "*" not in cors_mw.kwargs["allow_methods"]
+        assert "*" not in cors_mw.kwargs["allow_headers"]
+
+        # Production without explicit CORS_ALLOWED_ORIGINS does not inject localhost
+        s_no_cors = _valid_settings(app_env="production", secret_key="9f" * 32)
+        assert s_no_cors.get_cors_allowed_origins() == []
+
+    def test_invalid_cors_origins_and_wildcards_are_rejected(self) -> None:
+        for bad_origin in (
+            "*",
+            "https://*.agridirect.example.com",
+            "not-a-url",
+            "ftp://files.agridirect.example.com",
+            "https://app.agridirect.example.com/subpath",
+            "http://localhost:5173",
+        ):
+            kwargs = (
+                {"app_env": "production", "cors_allowed_origins": bad_origin}
+                if "localhost" in bad_origin
+                else {"cors_allowed_origins": bad_origin}
+            )
+            with pytest.raises(ValidationError):
+                _valid_settings(**kwargs)
+
+        with pytest.raises(ValidationError):
+            _valid_settings(cors_allow_methods=["GET", "*"])
+        with pytest.raises(ValidationError):
+            _valid_settings(cors_allow_headers=["*"])
+
+    def test_development_cors_behavior_remains_functional(self) -> None:
+        from app.main import create_app
+
+        dev_settings = _valid_settings(app_env="development")
+        dev_app = create_app(settings=dev_settings)
+        with TestClient(dev_app) as client:
+            resp = client.options(
+                "/health",
+                headers={
+                    "Origin": "http://localhost:5174",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "Authorization, X-Idempotency-Key",
+                },
+            )
+            assert resp.status_code == 200
+            assert resp.headers.get("access-control-allow-origin") == "http://localhost:5174"
+

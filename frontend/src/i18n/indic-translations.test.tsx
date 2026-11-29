@@ -78,11 +78,12 @@ describe("Stage 3 & Complete 23-Language Application Localization", () => {
     });
 
     it("verifies key structure parity between English and all 22 languages for critical namespaces", () => {
-      const enCommon = resources.en.common as Record<string, Record<string, string>>;
+      const enCommon = resources.en.common as unknown as Record<string, Record<string, string>>;
       const enActions = Object.keys(enCommon.actions);
 
       for (const lang of ALL_INDIAN_LANGUAGES) {
-        const langCommon = (resources[lang as keyof typeof resources] as typeof resources.en).common as Record<string, Record<string, string>>;
+        const langCommon = (resources[lang as keyof typeof resources] as typeof resources.en)
+          .common as unknown as Record<string, Record<string, string>>;
         expect(Object.keys(langCommon.actions)).toEqual(enActions);
       }
     });
