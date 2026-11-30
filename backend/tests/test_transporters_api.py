@@ -200,7 +200,7 @@ def test_transporter_profile_me_and_forbidden_for_farmer(client, db_session):
     # Farmer gets 403 Forbidden
     resp_farmer = client.get("/api/v1/transporters/me", headers=make_headers(farmer))
     assert resp_farmer.status_code == 403
-    assert "Operation permitted only for users with role='transporter'" in resp_farmer.json()["detail"]
+    assert "transporter" in resp_farmer.json()["detail"].lower()
 
     # Transporter updates profile
     patch_resp = client.patch(

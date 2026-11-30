@@ -68,7 +68,9 @@ describe("TransporterRegisterPage", () => {
   });
 
   it("submits valid form data and renders success screen", async () => {
-    vi.spyOn(authStore, "registerTransporter").mockResolvedValueOnce(mockRegisteredTransporter);
+    const registerSpy = vi
+      .spyOn(authStore, "registerTransporter")
+      .mockResolvedValueOnce(mockRegisteredTransporter);
 
     renderComponent();
     const user = userEvent.setup();
@@ -81,12 +83,25 @@ describe("TransporterRegisterPage", () => {
     await user.type(screen.getByPlaceholderText(/^e\.g\. Maharashtra$/i), "Maharashtra");
     await user.type(screen.getByPlaceholderText(/e\.g\. Pune/i), "Pune");
 
-    // Find password fields
-    const allInputs = screen.getAllByRole("textbox");
-    expect(allInputs.length).toBeGreaterThan(3);
+    const passwordInputs = document.querySelectorAll('input[type="password"]');
+    expect(passwordInputs.length).toBe(2);
+    await user.type(passwordInputs[0] as HTMLInputElement, "SecurePass123!");
+    await user.type(passwordInputs[1] as HTMLInputElement, "SecurePass123!");
 
-    // Test API call directly when triggered
     const submitBtn = screen.getByRole("button", { name: /Complete Transporter Registration/i });
-    fireEvent.click(submitBtn);
+    await user.click(submitBtn);
+
+    await waitFor(() => {
+      expect(registerSpy).toHaveBeenCalledTimes(1);
+      expect(registerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: "transporter@logistics.test",
+          business_name: "Kisan Fast Logistics",
+          contact_name: "Ramesh Pawar",
+          vehicle_registration_number: "MH-12-AB-1234",
+        })
+      );
+      expect(screen.getByText(/Registration Successful!/i)).toBeInTheDocument();
+    });
   });
 });

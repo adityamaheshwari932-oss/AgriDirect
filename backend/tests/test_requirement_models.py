@@ -357,8 +357,9 @@ class TestBuyerRequirementPersistence:
     def test_extensible_produce_units(
         self, db_session: Session, sample_buyer: User
     ) -> None:
-        """Units are extensible free text with no DB constraint restricting values."""
+        """Units are extensible free text and persist accurately per record."""
         units_to_test = [UNIT_KG, UNIT_QUINTAL, UNIT_METRIC_TON, UNIT_BAG, "box", "crate", "ton"]
+        created_ids = []
         for idx, unit_str in enumerate(units_to_test):
             req = BuyerRequirement(
                 buyer_id=sample_buyer.id,
@@ -372,7 +373,21 @@ class TestBuyerRequirementPersistence:
                 required_by_date=date.today() + timedelta(days=15),
             )
             db_session.add(req)
+            db_session.flush()
+            created_ids.append((req.id, f"Crop {idx}", unit_str))
         db_session.commit()
+        db_session.expire_all()
+
+        persisted = {
+            r.id: r
+            for r in db_session.query(BuyerRequirement)
+            .filter(BuyerRequirement.id.in_([item[0] for item in created_ids]))
+            .all()
+        }
+        assert len(persisted) == len(units_to_test)
+        for req_id, expected_product, expected_unit in created_ids:
+            assert persisted[req_id].product_name == expected_product
+            assert persisted[req_id].unit == expected_unit
 
     def test_soft_delete_persistence(
         self, db_session: Session, sample_buyer: User
@@ -405,7 +420,8 @@ class TestBuyerRequirementPersistence:
     def test_all_lifecycle_statuses_persisted(
         self, db_session: Session, sample_buyer: User
     ) -> None:
-        """Every status in VALID_REQUIREMENT_STATUSES can be saved in the database."""
+        """Every valid lifecycle status persists accurately and invalid statuses fail."""
+        created_ids = []
         for status_val in VALID_REQUIREMENT_STATUSES:
             req = BuyerRequirement(
                 buyer_id=sample_buyer.id,
@@ -420,12 +436,43 @@ class TestBuyerRequirementPersistence:
                 status=status_val,
             )
             db_session.add(req)
+            db_session.flush()
+            created_ids.append((req.id, status_val))
         db_session.commit()
+        db_session.expire_all()
+
+        persisted = {
+            r.id: r.status
+            for r in db_session.query(BuyerRequirement)
+            .filter(BuyerRequirement.id.in_([item[0] for item in created_ids]))
+            .all()
+        }
+        assert len(persisted) == len(VALID_REQUIREMENT_STATUSES)
+        for req_id, expected_status in created_ids:
+            assert persisted[req_id] == expected_status
+
+        invalid_req = BuyerRequirement(
+            buyer_id=sample_buyer.id,
+            product_name="Invalid Status Crop",
+            title="Invalid Status Title",
+            required_quantity=Decimal("10.000"),
+            remaining_quantity=Decimal("10.000"),
+            unit=UNIT_KG,
+            destination_state="Karnataka",
+            destination_city="Bengaluru",
+            required_by_date=date.today() + timedelta(days=10),
+            status="archived_invalid",
+        )
+        db_session.add(invalid_req)
+        with pytest.raises(IntegrityError):
+            db_session.commit()
+        db_session.rollback()
 
     def test_all_price_conditions_persisted(
         self, db_session: Session, sample_buyer: User
     ) -> None:
-        """Every condition in VALID_PRICE_CONDITIONS can be saved in the database."""
+        """Every valid price condition persists accurately and invalid conditions fail."""
+        created_ids = []
         for cond in VALID_PRICE_CONDITIONS:
             req = BuyerRequirement(
                 buyer_id=sample_buyer.id,
@@ -440,7 +487,37 @@ class TestBuyerRequirementPersistence:
                 price_condition=cond,
             )
             db_session.add(req)
+            db_session.flush()
+            created_ids.append((req.id, cond))
         db_session.commit()
+        db_session.expire_all()
+
+        persisted = {
+            r.id: r.price_condition
+            for r in db_session.query(BuyerRequirement)
+            .filter(BuyerRequirement.id.in_([item[0] for item in created_ids]))
+            .all()
+        }
+        assert len(persisted) == len(VALID_PRICE_CONDITIONS)
+        for req_id, expected_cond in created_ids:
+            assert persisted[req_id] == expected_cond
+
+        invalid_req = BuyerRequirement(
+            buyer_id=sample_buyer.id,
+            product_name="Invalid Condition Crop",
+            title="Invalid Condition Title",
+            required_quantity=Decimal("10.000"),
+            remaining_quantity=Decimal("10.000"),
+            unit=UNIT_KG,
+            destination_state="Gujarat",
+            destination_city="Surat",
+            required_by_date=date.today() + timedelta(days=10),
+            price_condition="barter_invalid",
+        )
+        db_session.add(invalid_req)
+        with pytest.raises(IntegrityError):
+            db_session.commit()
+        db_session.rollback()
 
 
 # ===========================================================================
@@ -534,7 +611,7 @@ class TestBuyerRequirementCheckConstraints:
     def test_remaining_quantity_boundary_values_allowed(
         self, db_session: Session, sample_buyer: User
     ) -> None:
-        """remaining_quantity == 0 and remaining_quantity == required_quantity are both valid."""
+        """remaining_quantity == 0 and remaining_quantity == required_quantity persist accurately."""
         # 1. remaining == 0 (fully fulfilled requirement)
         req_fulfilled = BuyerRequirement(
             buyer_id=sample_buyer.id,
@@ -562,6 +639,36 @@ class TestBuyerRequirementCheckConstraints:
         )
         db_session.add_all([req_fulfilled, req_new])
         db_session.commit()
+        db_session.expire_all()
+
+        fetched_fulfilled = db_session.get(BuyerRequirement, req_fulfilled.id)
+        fetched_new = db_session.get(BuyerRequirement, req_new.id)
+        assert fetched_fulfilled is not None
+        assert fetched_fulfilled.remaining_quantity == Decimal("0.000")
+        assert fetched_fulfilled.required_quantity == Decimal("50.000")
+        assert fetched_fulfilled.status == REQUIREMENT_STATUS_CLOSED
+
+        assert fetched_new is not None
+        assert fetched_new.remaining_quantity == Decimal("50.000")
+        assert fetched_new.required_quantity == Decimal("50.000")
+
+        # Out-of-bounds boundaries (< 0 and > required_quantity) must fail DB constraints
+        for invalid_rem in (Decimal("-0.001"), Decimal("50.001")):
+            invalid_req = BuyerRequirement(
+                buyer_id=sample_buyer.id,
+                product_name="Boundary Invalid Crop",
+                title="Boundary Invalid Requirement",
+                required_quantity=Decimal("50.000"),
+                remaining_quantity=invalid_rem,
+                unit=UNIT_KG,
+                destination_state="Haryana",
+                destination_city="Karnal",
+                required_by_date=date.today() + timedelta(days=10),
+            )
+            db_session.add(invalid_req)
+            with pytest.raises(IntegrityError):
+                db_session.commit()
+            db_session.rollback()
 
     def test_target_price_per_unit_must_be_positive_when_specified(
         self, db_session: Session, sample_buyer: User

@@ -76,7 +76,7 @@ describe("ListingsApi", () => {
     });
 
     expect(apiClient.get).toHaveBeenCalledWith(
-      expect.stringContaining("/listings?category_id=cat-123&q=wheat&state=Maharashtra&city=Nashik&min_price=2000&max_price=3000&unit=quintal&quality_grade=Grade+A&sort_by=price_per_unit&sort_order=asc&page=1&page_size=12")
+      expect.stringContaining("/listings?category_id=cat-123&q=wheat&location_state=Maharashtra&location_city=Nashik&min_price=2000&max_price=3000&unit=quintal&quality_grade=Grade+A&sort_by=price_per_unit&sort_order=asc&page=1&page_size=12")
     );
   });
 

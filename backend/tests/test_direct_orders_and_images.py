@@ -584,13 +584,14 @@ def test_func002_idempotency_key_normalization_and_validation(
     assert r_u2.status_code in (200, 201)
     assert r_u1.json()["id"] == r_u2.json()["id"]
 
-    # 4. Different buyer reusing key receives 403 Forbidden
+    # 4. Different buyer reusing same key is isolated cleanly (no cross-tenant 403 oracle)
     r_other = client.post(
         "/api/v1/orders",
         json={"listing_id": str(active_listing.id), "quantity": 10.0, "idempotency_key": valid_uuid_key},
         headers={"Authorization": f"Bearer {other_token}"},
     )
-    assert r_other.status_code == 403
+    assert r_other.status_code == 201
+    assert r_other.json()["id"] != r_u1.json()["id"]
 
     # 5. Same buyer reusing key with different payload receives 409 Conflict
     r_diff_qty = client.post(

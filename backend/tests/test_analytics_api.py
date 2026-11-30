@@ -655,6 +655,8 @@ def test_market_summary_invalid_date_range(client: TestClient):
 def test_demand_summary_permanent_fulfillment_retention(client: TestClient, db_session: Session):
     """Approved fulfillment volume is retained even when parent requirement is closed or soft-deleted."""
     buyer = seed_buyer(db_session)
+    buyer2 = seed_buyer(db_session)
+    buyer3 = seed_buyer(db_session)
     farmer = seed_farmer(db_session)
 
     # Requirement 1: Active
@@ -700,16 +702,47 @@ def test_demand_summary_permanent_fulfillment_retention(client: TestClient, db_s
         is_deleted=True,
         deleted_at=datetime.now(timezone.utc),
     )
-    db_session.add_all([req1, req2, req3])
+    # Two more distinct buyers to satisfy SEC-007 k>=3 and <50% dominance privacy threshold
+    req4 = BuyerRequirement(
+        buyer_id=buyer2.id,
+        product_name="Green Chilli",
+        title="Green Chilli Closed 2",
+        required_quantity=Decimal("260.000"),
+        remaining_quantity=Decimal("60.000"),
+        unit="kg",
+        destination_state="Maharashtra",
+        destination_city="Pune",
+        required_by_date=date.today() - timedelta(days=2),
+        status=REQUIREMENT_STATUS_CLOSED,
+    )
+    req5 = BuyerRequirement(
+        buyer_id=buyer3.id,
+        product_name="Green Chilli",
+        title="Green Chilli Closed 3",
+        required_quantity=Decimal("260.000"),
+        remaining_quantity=Decimal("60.000"),
+        unit="kg",
+        destination_state="Maharashtra",
+        destination_city="Pune",
+        required_by_date=date.today() - timedelta(days=2),
+        status=REQUIREMENT_STATUS_CLOSED,
+    )
+    db_session.add_all([req1, req2, req3, req4, req5])
     db_session.flush()
 
-    # Seed an order and order items linked to req2
+    # Seed an order and order items linked to req2, req4, req5
     order = seed_completed_order(db_session, farmer, buyer, product_name="Green Chilli", quantity=Decimal("300.000"))
     order_item = order.items[0]
     order_item.buyer_requirement_id = req2.id
+    order2 = seed_completed_order(db_session, farmer, buyer2, product_name="Green Chilli", quantity=Decimal("200.000"))
+    order_item2 = order2.items[0]
+    order_item2.buyer_requirement_id = req4.id
+    order3 = seed_completed_order(db_session, farmer, buyer3, product_name="Green Chilli", quantity=Decimal("200.000"))
+    order_item3 = order3.items[0]
+    order_item3.buyer_requirement_id = req5.id
     db_session.flush()
 
-    # Create approved fulfillment records linked to Req 2 (closed)
+    # Create approved fulfillment records linked to closed reqs
     appr2 = RequirementFulfillmentApproval(
         requirement_id=req2.id,
         order_id=order.id,
@@ -720,7 +753,27 @@ def test_demand_summary_permanent_fulfillment_retention(client: TestClient, db_s
         reviewed_by_user_id=buyer.id,
         reviewed_at=datetime.now(timezone.utc),
     )
-    db_session.add(appr2)
+    appr4 = RequirementFulfillmentApproval(
+        requirement_id=req4.id,
+        order_id=order2.id,
+        order_item_id=order_item2.id,
+        proposed_quantity=Decimal("200.000"),
+        approved_quantity=Decimal("200.000"),
+        status=APPROVAL_STATUS_APPROVED,
+        reviewed_by_user_id=buyer2.id,
+        reviewed_at=datetime.now(timezone.utc),
+    )
+    appr5 = RequirementFulfillmentApproval(
+        requirement_id=req5.id,
+        order_id=order3.id,
+        order_item_id=order_item3.id,
+        proposed_quantity=Decimal("200.000"),
+        approved_quantity=Decimal("200.000"),
+        status=APPROVAL_STATUS_APPROVED,
+        reviewed_by_user_id=buyer3.id,
+        reviewed_at=datetime.now(timezone.utc),
+    )
+    db_session.add_all([appr2, appr4, appr5])
     db_session.commit()
 
     res = client.get("/api/v1/analytics/demand-summary?product_name=Green Chilli")
@@ -728,11 +781,12 @@ def test_demand_summary_permanent_fulfillment_retention(client: TestClient, db_s
     data = res.json()
 
     concluded = data["concluded_demand_audit"]
-    # The approved fulfillment quantity of 250kg is retained!
-    assert Decimal(str(concluded["audited_approved_fulfillment_quantity"])) == Decimal("250.000")
-    assert concluded["approved_fulfillments_count"] == 1
-    # Residual forfeited from non-deleted closed req2 (50kg)
-    assert Decimal(str(concluded["closed_residual_unfulfilled_quantity"])) == Decimal("50.000")
+    # The approved fulfillment volumes are retained cleanly once k>=3 and non-dominated!
+    assert concluded["is_suppressed"] is False
+    assert Decimal(str(concluded["audited_approved_fulfillment_quantity"])) == Decimal("650.000")
+    assert concluded["approved_fulfillments_count"] == 3
+    # Residual forfeited from non-deleted closed reqs (50 + 60 + 60 = 170kg)
+    assert Decimal(str(concluded["closed_residual_unfulfilled_quantity"])) == Decimal("170.000")
     assert concluded["includes_soft_deleted_requirements"] is True
 
 

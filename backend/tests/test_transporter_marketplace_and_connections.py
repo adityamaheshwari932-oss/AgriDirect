@@ -1504,15 +1504,23 @@ def test_active_order_transport_coordination_transitions_succeed(
     r1 = client.post(
         f"/api/v1/orders/{order.id}/transport-coordination",
         json={"transport_status": "in_transit"},
-        headers=get_auth_headers(farmer),
+        headers=get_auth_headers(transporter),
     )
     assert r1.status_code == 200
     assert r1.json()["transport_status"] == "in_transit"
 
+    # Commercial parties cannot advance active logistics status on behalf of the transporter
+    r_farmer = client.post(
+        f"/api/v1/orders/{order.id}/transport-coordination",
+        json={"transport_status": "delivered"},
+        headers=get_auth_headers(farmer),
+    )
+    assert r_farmer.status_code == 403
+
     r2 = client.post(
         f"/api/v1/orders/{order.id}/transport-coordination",
         json={"transport_status": "delivered"},
-        headers=get_auth_headers(buyer),
+        headers=get_auth_headers(transporter),
     )
     assert r2.status_code == 200
     assert r2.json()["transport_status"] == "delivered"
