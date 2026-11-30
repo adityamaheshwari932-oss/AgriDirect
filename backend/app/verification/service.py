@@ -16,6 +16,8 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+
 from app.models.admin import (
     ACTION_VERIFY_APPROVE,
     ACTION_VERIFY_REJECT,
@@ -92,8 +94,21 @@ class VerificationService:
                 detail="Your account is already verified",
             )
 
+        # Canonical lock order: User -> VerificationSubmission
+        locked_user = self.repository.lock_user(user.id)
+        if locked_user is not None and isinstance(
+            getattr(locked_user, "verification_status", None), str
+        ):
+            if locked_user.verification_status == "verified":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Your account is already verified",
+                )
+
         # Check for existing pending application (prevent duplicate review queue spam)
-        active_pending = self.repository.get_pending_submission_by_user(user.id)
+        active_pending = self.repository.get_pending_submission_by_user(
+            user.id, for_update=True
+        )
         if active_pending is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -108,6 +123,8 @@ class VerificationService:
         self.repository.create_submission(submission)
 
         # Update user's verification status synchronously
+        target_user = locked_user if locked_user is not None and isinstance(getattr(locked_user, "verification_status", None), str) else user
+        target_user.verification_status = "pending"
         user.verification_status = "pending"
 
         # Dispatch confirmation notification
@@ -118,6 +135,7 @@ class VerificationService:
             body="Your verification application has been received and is pending administrative review.",
             reference_type=NOTIFICATION_REF_VERIFICATION,
             reference_id=submission.id,
+            commit=False,
         )
 
         self.db.commit()
@@ -178,15 +196,47 @@ class VerificationService:
                 detail=f"Invalid document_type '{document_type}' for transporter. Allowed types: {', '.join(VALID_TRANSPORTER_DOCUMENT_TYPES)}",
             )
 
-        # Retrieve active pending submission or initialize one
-        submission = self.repository.get_pending_submission_by_user(user.id)
-        if submission is None:
+        # Canonical lock order: User -> VerificationSubmission (prevents concurrent cap races)
+        locked_user = self.repository.lock_user(user.id)
+        if locked_user is not None and isinstance(
+            getattr(locked_user, "verification_status", None), str
+        ):
+            if locked_user.verification_status == "verified":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Your account is already verified; document uploads are not permitted",
+                )
+
+        # Enforce cumulative per-user and per-submission document caps before disk write
+        settings = get_settings()
+        max_per_user = getattr(settings, "max_verification_documents_per_user", 30)
+        max_per_sub = getattr(settings, "max_verification_documents_per_submission", 10)
+
+        if self.repository.count_documents_for_user(user.id) >= max_per_user:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Maximum cumulative verification document limit ({max_per_user}) reached for this account",
+            )
+
+        # Retrieve active pending submission (locked) or initialize one
+        submission = self.repository.get_pending_submission_by_user(
+            user.id, for_update=True
+        )
+        if submission is not None:
+            if self.repository.count_documents_for_submission(submission.id) >= max_per_sub:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Maximum document limit ({max_per_sub}) reached for this verification submission",
+                )
+        else:
             submission = VerificationSubmission(
                 user_id=user.id,
                 status="pending",
                 submission_notes="Automatically created with document upload",
             )
             self.repository.create_submission(submission)
+            if locked_user is not None and isinstance(getattr(locked_user, "verification_status", None), str):
+                locked_user.verification_status = "pending"
             user.verification_status = "pending"
 
         # Stream and validate upload to private storage
@@ -225,6 +275,46 @@ class VerificationService:
     def get_my_submission_history(self, user: User) -> List[VerificationSubmission]:
         """Retrieve applicant's complete verification history."""
         return self.repository.get_all_submissions_by_user(user.id)
+
+    def delete_my_document(self, user: User, document_id: uuid.UUID) -> None:
+        """Delete an owned verification document from an active pending submission."""
+        doc_peek = self.repository.get_document_by_id(document_id)
+        if doc_peek is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification document not found",
+            )
+        if doc_peek.submission.user_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: You do not have permission to delete this document",
+            )
+
+        # Canonical lock order: User -> VerificationSubmission
+        self.repository.lock_user(user.id)
+        submission_locked = self.repository.get_by_id_for_update(doc_peek.submission_id)
+        submission_ref = (
+            submission_locked
+            if submission_locked is not None
+            and isinstance(getattr(submission_locked, "status", None), str)
+            else doc_peek.submission
+        )
+        if submission_ref.status != "pending":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot delete documents from an already reviewed verification submission",
+            )
+
+        doc = self.repository.get_document_by_id(document_id)
+        if doc is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification document not found",
+            )
+        file_uri = doc.file_uri
+        self.repository.delete_document(doc)
+        self.db.commit()
+        self.storage.delete_file(file_uri)
 
     def get_document_for_download(
         self,
@@ -386,6 +476,15 @@ class VerificationService:
                 detail="Operation requires administrator privileges",
             )
 
+        submission_peek = self.repository.get_by_id(submission_id)
+        if submission_peek is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification submission not found",
+            )
+
+        # Canonical lock order: User -> VerificationSubmission
+        self.repository.lock_user(submission_peek.user_id)
         submission = self.repository.get_by_id_for_update(submission_id)
         if submission is None:
             raise HTTPException(
@@ -428,6 +527,7 @@ class VerificationService:
             body="Your verification application has been approved. You now have full access to marketplace features.",
             reference_type=NOTIFICATION_REF_VERIFICATION,
             reference_id=submission.id,
+            commit=False,
         )
 
         self.db.commit()
@@ -470,6 +570,15 @@ class VerificationService:
                 detail="Rejection reason cannot be blank",
             )
 
+        submission_peek = self.repository.get_by_id(submission_id)
+        if submission_peek is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification submission not found",
+            )
+
+        # Canonical lock order: User -> VerificationSubmission
+        self.repository.lock_user(submission_peek.user_id)
         submission = self.repository.get_by_id_for_update(submission_id)
         if submission is None:
             raise HTTPException(
@@ -512,6 +621,7 @@ class VerificationService:
             body=f"Your verification application was rejected. Reason: {reason}. You may update your documentation and resubmit.",
             reference_type=NOTIFICATION_REF_VERIFICATION,
             reference_id=submission.id,
+            commit=False,
         )
 
         self.db.commit()

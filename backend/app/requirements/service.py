@@ -196,7 +196,7 @@ class RequirementService:
         If caller is public or unrelated user, returns details only if requirement is active
         or partially fulfilled, unexpired, has remaining quantity > 0, and buyer is in good standing.
         """
-        req = self.repository.get_requirement_by_id(requirement_id, include_deleted=True, for_update=True)
+        req = self.repository.get_requirement_by_id(requirement_id, include_deleted=True, for_update=False)
         if not req:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

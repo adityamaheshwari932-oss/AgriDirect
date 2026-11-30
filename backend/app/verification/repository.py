@@ -32,6 +32,16 @@ class VerificationRepository:
             .first()
         )
 
+    def lock_user(self, user_id: uuid.UUID) -> Optional[User]:
+        """Acquire a row-level lock (FOR UPDATE) on User for serialization."""
+        return (
+            self.db.query(User)
+            .filter(User.id == user_id)
+            .with_for_update(of=User)
+            .populate_existing()
+            .first()
+        )
+
     def get_by_id_for_update(
         self, submission_id: uuid.UUID
     ) -> Optional[VerificationSubmission]:
@@ -48,18 +58,20 @@ class VerificationRepository:
         )
 
     def get_pending_submission_by_user(
-        self, user_id: uuid.UUID
+        self, user_id: uuid.UUID, *, for_update: bool = False
     ) -> Optional[VerificationSubmission]:
         """Retrieve the currently active pending submission for a user, if any."""
-        return (
+        query = (
             self.db.query(VerificationSubmission)
             .options(joinedload(VerificationSubmission.documents))
             .filter(
                 VerificationSubmission.user_id == user_id,
                 VerificationSubmission.status == "pending",
             )
-            .first()
         )
+        if for_update:
+            query = query.with_for_update(of=VerificationSubmission).populate_existing()
+        return query.first()
 
     def get_latest_submission_by_user(
         self, user_id: uuid.UUID
@@ -98,6 +110,31 @@ class VerificationRepository:
         self.db.add(document)
         self.db.flush()
         return document
+
+    def count_documents_for_submission(self, submission_id: uuid.UUID) -> int:
+        """Count verification documents attached to a given submission."""
+        return (
+            self.db.query(VerificationDocument)
+            .filter(VerificationDocument.submission_id == submission_id)
+            .count()
+        )
+
+    def count_documents_for_user(self, user_id: uuid.UUID) -> int:
+        """Count total verification documents uploaded across all user submissions."""
+        return (
+            self.db.query(VerificationDocument)
+            .join(
+                VerificationSubmission,
+                VerificationDocument.submission_id == VerificationSubmission.id,
+            )
+            .filter(VerificationSubmission.user_id == user_id)
+            .count()
+        )
+
+    def delete_document(self, document: VerificationDocument) -> None:
+        """Delete a verification document record and flush changes."""
+        self.db.delete(document)
+        self.db.flush()
 
     def get_document_by_id(
         self, document_id: uuid.UUID

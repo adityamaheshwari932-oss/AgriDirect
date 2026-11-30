@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_active_user, require_transporter
 from app.models.user import User
 from app.transporters.repository import TransporterRepository
 from app.transporters.schemas import (
@@ -56,7 +56,7 @@ def get_transporter_service(db: Session = Depends(get_db)) -> TransporterService
     summary="Get current transporter profile and service areas",
 )
 def get_my_profile(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransporterDetailRead:
     """Fetch current logged-in transporter's profile and active service areas."""
@@ -70,7 +70,7 @@ def get_my_profile(
 )
 def update_my_profile(
     payload: TransporterProfileUpdate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransporterProfileRead:
     """Update profile details for the authenticated transporter."""
@@ -83,7 +83,7 @@ def update_my_profile(
     summary="List current transporter's service areas",
 )
 def get_my_service_areas(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> List[ServiceAreaRead]:
     """List all service areas registered by the current transporter."""
@@ -98,7 +98,7 @@ def get_my_service_areas(
 )
 def add_service_area(
     payload: ServiceAreaCreate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> ServiceAreaRead:
     """Register a new service area for the authenticated transporter."""
@@ -113,7 +113,7 @@ def add_service_area(
 def update_service_area(
     area_id: uuid.UUID,
     payload: ServiceAreaUpdate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> ServiceAreaRead:
     """Update an existing service area owned by the authenticated transporter."""
@@ -126,7 +126,7 @@ def update_service_area(
 )
 def delete_service_area(
     area_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_transporter)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> dict:
     """Remove a service area owned by the authenticated transporter."""
@@ -177,7 +177,7 @@ def discover_transporters(
 )
 def create_connection_request(
     payload: TransportConnectionRequestCreate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
     """Initiate a formal transportation service connection request from a farmer or buyer."""
@@ -190,7 +190,7 @@ def create_connection_request(
     summary="List transportation connection requests",
 )
 def list_connection_requests(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     status: Annotated[Optional[str], Query(description="Filter by request status")] = None,
     order_id: Annotated[Optional[uuid.UUID], Query(description="Filter by order ID")] = None,
     offer_id: Annotated[Optional[uuid.UUID], Query(description="Filter by offer proposal ID")] = None,
@@ -216,7 +216,7 @@ def list_connection_requests(
 )
 def get_connection_request(
     request_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
     """Fetch details for a specific connection request ensuring participant authorization."""
@@ -231,7 +231,7 @@ def get_connection_request(
 def accept_connection_request(
     request_id: uuid.UUID,
     payload: TransportConnectionRequestResponse,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
     """Accept a pending transportation connection request."""
@@ -246,7 +246,7 @@ def accept_connection_request(
 def decline_connection_request(
     request_id: uuid.UUID,
     payload: TransportConnectionRequestResponse,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
     """Decline a pending transportation connection request."""
@@ -260,7 +260,7 @@ def decline_connection_request(
 )
 def cancel_connection_request(
     request_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
     """Cancel a pending transportation connection request."""
@@ -274,7 +274,7 @@ def cancel_connection_request(
 )
 def approve_assignment(
     request_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     payload: Optional[TransportConnectionApprovalResponse] = None,
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
@@ -289,7 +289,7 @@ def approve_assignment(
 )
 def reject_assignment(
     request_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     payload: Optional[TransportConnectionRejectionPayload] = None,
     service: TransporterService = Depends(get_transporter_service),
 ) -> TransportConnectionRequestRead:
@@ -318,7 +318,7 @@ def get_transporter_by_id(
 def coordinate_order_transport(
     order_id: uuid.UUID,
     payload: OrderTransportCoordinationRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
     service: TransporterService = Depends(get_transporter_service),
 ) -> OrderTransportCoordinationResponse:
     """Assign transporter or update transport coordination status on an active order."""

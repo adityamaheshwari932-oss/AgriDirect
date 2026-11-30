@@ -128,6 +128,8 @@ class OrderDetailResponse(BaseModel):
     delivery_destination_address: Optional[str] = None
     delivery_arranged_date: Optional[date] = None
     delivery_status: str
+    transporter_id: Optional[uuid.UUID] = None
+    transport_status: str = "none"
     delivery_completion_marked_by_user_id: Optional[uuid.UUID] = None
     delivery_completion_marked_at: Optional[datetime] = None
     delivery_acknowledged_by_user_id: Optional[uuid.UUID] = None
@@ -163,6 +165,8 @@ class OrderListItemResponse(BaseModel):
     currency: str = "INR"
     status: str
     delivery_status: str
+    transporter_id: Optional[uuid.UUID] = None
+    transport_status: str = "none"
     delivery_arranged_date: Optional[date] = None
     items_count: int
     created_at: datetime

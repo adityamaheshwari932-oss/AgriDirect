@@ -141,6 +141,30 @@ class Settings(BaseSettings):
     max_upload_size_bytes: int = 10 * 1024 * 1024  # 10 MB
     """Maximum permitted file upload size in bytes (default 10 MB)."""
 
+    max_verification_documents_per_submission: int = 10
+    """Maximum permitted verification documents per submission (default 10)."""
+
+    max_verification_documents_per_user: int = 30
+    """Maximum permitted cumulative verification documents per user account (default 30)."""
+
+    max_order_images: int = 10
+    """Maximum permitted photographs per order (default 10)."""
+
+    max_chat_attachments_per_message: int = 5
+    """Maximum permitted attachments per chat message (default 5)."""
+
+    max_chat_attachments_per_conversation: int = 50
+    """Maximum permitted attachments per chat conversation (default 50)."""
+
+    max_chat_attachments_per_user: int = 200
+    """Maximum permitted cumulative chat attachments per user (default 200)."""
+
+    max_payment_proofs_per_order: int = 20
+    """Maximum permitted payment proof uploads per order (default 20)."""
+
+    max_payment_complaints_per_payment: int = 5
+    """Maximum permitted complaints (and evidence uploads) per payment record (default 5)."""
+
     # ------------------------------------------------------------------
     # Listing Media Storage Settings (Produce Catalog)
     # ------------------------------------------------------------------

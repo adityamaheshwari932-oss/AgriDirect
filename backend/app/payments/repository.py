@@ -76,6 +76,17 @@ class PaymentRepository:
             .all()
         )
 
+    def count_proofs_for_order(self, order_id: uuid.UUID) -> int:
+        """Count payment records on an order that have an uploaded proof file."""
+        return (
+            self.db.query(PaymentRecord)
+            .filter(
+                PaymentRecord.order_id == order_id,
+                PaymentRecord.proof_file_uri.is_not(None),
+            )
+            .count()
+        )
+
     def create_payment_record(
         self,
         order_id: uuid.UUID,
@@ -208,6 +219,14 @@ class PaymentRepository:
         if for_update:
             query = query.with_for_update(of=PaymentComplaint).populate_existing()
         return query.first()
+
+    def count_complaints_for_payment(self, payment_id: uuid.UUID) -> int:
+        """Count total complaints filed against a payment record."""
+        return (
+            self.db.query(PaymentComplaint)
+            .filter(PaymentComplaint.payment_record_id == payment_id)
+            .count()
+        )
 
     def get_active_complaint_for_payment(
         self,

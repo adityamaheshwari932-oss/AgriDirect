@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.models.notification import (
@@ -41,6 +42,10 @@ EVENT_PAYMENT_RECORDED = "payment_recorded"
 EVENT_PAYMENT_ACKNOWLEDGED = "payment_acknowledged"
 
 
+_PENDING_EMAILS_KEY = "_pending_notification_emails"
+_EMAIL_HOOK_KEY = "_notification_email_hooks_attached"
+
+
 class NotificationService:
     """Orchestrates notification business operations, validations, and domain events."""
 
@@ -58,6 +63,31 @@ class NotificationService:
         self.db = db
         self.repo = repository or NotificationRepository(db)
 
+    @staticmethod
+    def _dispatch_email_queue(emails: list[tuple[str, str, str]]) -> None:
+        """Dispatch queued post-commit email notifications."""
+        for to_email, subject, body in emails:
+            send_email_notification(to_email=to_email, subject=subject, body=body)
+
+    def _register_session_email_hooks(self) -> None:
+        """Attach idempotent SQLAlchemy session hooks for post-commit email delivery."""
+        if not isinstance(self.db, Session):
+            return
+        if self.db.info.get(_EMAIL_HOOK_KEY):
+            return
+
+        @event.listens_for(self.db, "after_commit")
+        def _after_commit(session: Session) -> None:
+            pending = session.info.pop(_PENDING_EMAILS_KEY, [])
+            if pending:
+                NotificationService._dispatch_email_queue(pending)
+
+        @event.listens_for(self.db, "after_rollback")
+        def _after_rollback(session: Session) -> None:
+            session.info.pop(_PENDING_EMAILS_KEY, None)
+
+        self.db.info[_EMAIL_HOOK_KEY] = True
+
     def create_notification(
         self,
         user_id: uuid.UUID,
@@ -66,22 +96,13 @@ class NotificationService:
         body: str,
         reference_type: Optional[str] = None,
         reference_id: Optional[uuid.UUID] = None,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Create and persist an in-app notification.
 
-        Args:
-            user_id: Recipient user ID.
-            event_type: Notification category/event key.
-            title: Headline summary.
-            body: Full message narrative.
-            reference_type: Context entity type (order, offer, listing, verification).
-            reference_id: Primary key of context entity.
-
-        Returns:
-            Committed Notification model instance.
-
-        Raises:
-            ValueError: If input validation fails or user does not exist.
+        Email side effects are deferred until transaction commit succeeds so rolled-back
+        caller transactions never emit external emails.
         """
         if not title or not title.strip():
             raise ValueError("Notification title cannot be empty")
@@ -104,16 +125,25 @@ class NotificationService:
         )
 
         notification = self.repo.create(notification_in)
-        self.db.commit()
-        self.db.refresh(notification)
+        email_payload: Optional[tuple[str, str, str]] = (
+            (user.email, f"[AgriDirect] {notification.title}", notification.body)
+            if user.email
+            else None
+        )
 
-        # Dispatch optional email if user has email and email service is enabled
-        if user.email:
-            send_email_notification(
-                to_email=user.email,
-                subject=f"[AgriDirect] {notification.title}",
-                body=notification.body,
-            )
+        if isinstance(self.db, Session):
+            self._register_session_email_hooks()
+            if email_payload is not None:
+                self.db.info.setdefault(_PENDING_EMAILS_KEY, []).append(email_payload)
+            if commit:
+                self.db.commit()
+                self.db.refresh(notification)
+        else:
+            if commit:
+                self.db.commit()
+                self.db.refresh(notification)
+                if email_payload is not None:
+                    self._dispatch_email_queue([email_payload])
 
         return notification
 
@@ -263,6 +293,9 @@ class NotificationService:
         user_id: uuid.UUID,
         new_status: str,
         admin_notes: Optional[str] = None,
+        reference_id: Optional[uuid.UUID] = None,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify user when administrative verification status changes."""
         title = "Account Verification Update"
@@ -280,6 +313,8 @@ class NotificationService:
             title=title,
             body=body,
             reference_type=NOTIFICATION_REF_VERIFICATION,
+            reference_id=reference_id,
+            commit=commit,
         )
 
     def notify_offer_received(
@@ -288,6 +323,8 @@ class NotificationService:
         offer_id: uuid.UUID,
         offer_number: str,
         sender_label: str = "A counterparty",
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify user of a newly received negotiation offer."""
         return self.create_notification(
@@ -297,6 +334,7 @@ class NotificationService:
             body=f"{sender_label} submitted a new offer {offer_number}. Review terms and respond.",
             reference_type=NOTIFICATION_REF_OFFER,
             reference_id=offer_id,
+            commit=commit,
         )
 
     def notify_counter_offer_received(
@@ -304,6 +342,8 @@ class NotificationService:
         recipient_id: uuid.UUID,
         offer_id: uuid.UUID,
         offer_number: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify user of a counter-offer proposal."""
         return self.create_notification(
@@ -313,6 +353,7 @@ class NotificationService:
             body=f"A counter-offer {offer_number} has been proposed. Review the updated terms.",
             reference_type=NOTIFICATION_REF_OFFER,
             reference_id=offer_id,
+            commit=commit,
         )
 
     def notify_offer_accepted(
@@ -320,6 +361,8 @@ class NotificationService:
         sender_id: uuid.UUID,
         offer_id: uuid.UUID,
         offer_number: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify offer sender that their offer was accepted."""
         return self.create_notification(
@@ -329,6 +372,7 @@ class NotificationService:
             body=f"Your offer {offer_number} has been accepted. A formal order has been created.",
             reference_type=NOTIFICATION_REF_OFFER,
             reference_id=offer_id,
+            commit=commit,
         )
 
     def notify_offer_rejected(
@@ -336,6 +380,8 @@ class NotificationService:
         sender_id: uuid.UUID,
         offer_id: uuid.UUID,
         offer_number: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify offer sender that their offer was rejected."""
         return self.create_notification(
@@ -345,6 +391,7 @@ class NotificationService:
             body=f"Your offer {offer_number} was declined by the counterparty.",
             reference_type=NOTIFICATION_REF_OFFER,
             reference_id=offer_id,
+            commit=commit,
         )
 
     def notify_order_status_change(
@@ -353,6 +400,8 @@ class NotificationService:
         order_id: uuid.UUID,
         order_number: str,
         new_status: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify buyer or farmer when order status changes."""
         return self.create_notification(
@@ -362,6 +411,7 @@ class NotificationService:
             body=f"Order {order_number} status is now: {new_status}.",
             reference_type=NOTIFICATION_REF_ORDER,
             reference_id=order_id,
+            commit=commit,
         )
 
     def notify_amendment_proposed(
@@ -371,6 +421,8 @@ class NotificationService:
         amendment_id: uuid.UUID,
         order_number: str,
         amendment_type: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify counterparty that an order amendment has been requested."""
         return self.create_notification(
@@ -380,6 +432,7 @@ class NotificationService:
             body=f"An amendment regarding {amendment_type} was proposed for Order {order_number}. Your confirmation is required.",
             reference_type=NOTIFICATION_REF_ORDER,
             reference_id=order_id,
+            commit=commit,
         )
 
     def notify_payment_recorded(
@@ -389,6 +442,8 @@ class NotificationService:
         payment_id: uuid.UUID,
         order_number: str,
         amount_display: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify farmer that buyer recorded an off-platform payment."""
         return self.create_notification(
@@ -398,6 +453,7 @@ class NotificationService:
             body=f"Buyer recorded a payment of {amount_display} for Order {order_number}. Please verify and acknowledge receipt.",
             reference_type=NOTIFICATION_REF_ORDER,
             reference_id=order_id,
+            commit=commit,
         )
 
     def notify_payment_acknowledged(
@@ -406,6 +462,8 @@ class NotificationService:
         order_id: uuid.UUID,
         payment_id: uuid.UUID,
         order_number: str,
+        *,
+        commit: bool = True,
     ) -> Notification:
         """Notify buyer that farmer acknowledged receipt of payment."""
         return self.create_notification(
@@ -415,4 +473,5 @@ class NotificationService:
             body=f"Farmer acknowledged receipt of payment for Order {order_number}.",
             reference_type=NOTIFICATION_REF_ORDER,
             reference_id=order_id,
+            commit=commit,
         )

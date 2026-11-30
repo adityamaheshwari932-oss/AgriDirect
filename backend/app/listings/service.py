@@ -58,7 +58,7 @@ MAX_IMAGES_PER_LISTING = 10
 PERMITTED_STATUS_TRANSITIONS: Dict[str, set[str]] = {
     STATUS_DRAFT: {STATUS_ACTIVE, STATUS_CLOSED},
     STATUS_ACTIVE: {STATUS_DRAFT, STATUS_CLOSED},
-    STATUS_PARTIALLY_FULFILLED: {STATUS_CLOSED},
+    STATUS_PARTIALLY_FULFILLED: {STATUS_ACTIVE, STATUS_DRAFT, STATUS_CLOSED},
     STATUS_CLOSED: {STATUS_ACTIVE},  # Reopening active if quantity and expiration permit
     STATUS_EXPIRED: {STATUS_CLOSED},
 }
@@ -222,6 +222,24 @@ class ListingService:
             total_pages=total_pages,
         )
 
+    def _is_listing_publicly_visible(self, listing: ProduceListing) -> bool:
+        """Return True iff a produce listing satisfies all public marketplace visibility rules."""
+        now = datetime.now(timezone.utc)
+        expires_at = _ensure_tz_aware(listing.expires_at)
+        farmer = listing.farmer
+        farmer_ok = (
+            farmer is not None
+            and farmer.account_status == "active"
+            and farmer.verification_status == "verified"
+        )
+        return (
+            not listing.is_deleted
+            and listing.status in (STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED)
+            and listing.available_quantity > 0
+            and expires_at > now
+            and farmer_ok
+        )
+
     def get_listing_detail(
         self,
         listing_id: uuid.UUID,
@@ -229,8 +247,8 @@ class ListingService:
     ) -> ProduceListingDetailResponse:
         """Retrieve full details of a listing.
 
-        If caller is owner (or admin), returns full detail regardless of status.
-        If caller is public/buyer, returns detail only if listing is active and not deleted.
+        If caller is active owner (or admin), returns full detail regardless of status.
+        If caller is public/buyer/inactive owner, returns detail only if publicly visible.
         """
         listing = self.repository.get_listing_by_id(listing_id, include_deleted=False)
         if not listing:
@@ -239,11 +257,20 @@ class ListingService:
                 detail=f"Produce listing '{listing_id}' not found",
             )
 
-        is_owner = current_user is not None and (
-            listing.farmer_id == current_user.id or current_user.role == "admin"
+        is_admin = current_user is not None and current_user.role == "admin" and current_user.account_status == "active"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
         )
+        if current_user is not None and listing.farmer_id == current_user.id and current_user.account_status != "active":
+            if listing.status not in (STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Account is inactive or suspended",
+                )
 
-        if not is_owner and listing.status != STATUS_ACTIVE:
+        if not (is_active_owner or is_admin) and not self._is_listing_publicly_visible(listing):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Produce listing '{listing_id}' is not currently available",
@@ -472,7 +499,7 @@ class ListingService:
         display_order: int = 0,
     ) -> ListingImageResponse:
         """Upload and attach a photographic asset to a listing owned by caller."""
-        listing = self._get_owned_listing(listing_id, user)
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
 
         current_count = self.repository.count_listing_images(listing_id)
         settings = get_settings()
@@ -513,7 +540,7 @@ class ListingService:
         upload_files: List[UploadFile],
     ) -> List[ListingImageResponse]:
         """Batch upload multiple images for a produce listing owned by caller."""
-        listing = self._get_owned_listing(listing_id, user)
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
         settings = get_settings()
         max_images = getattr(settings, "max_product_images_per_listing", MAX_IMAGES_PER_LISTING)
 
@@ -566,25 +593,28 @@ class ListingService:
                 detail=f"Listing '{listing_id}' not found",
             )
 
-        is_owner = current_user is not None and (listing.farmer_id == current_user.id)
-        is_admin = current_user is not None and (current_user.role == "admin")
-
-        if not (is_owner or is_admin):
-            now = datetime.now(timezone.utc)
-            expires_at = _ensure_tz_aware(listing.expires_at)
-            farmer = listing.farmer
-            farmer_active_and_verified = (
-                farmer is not None
-                and farmer.account_status == "active"
-                and farmer.verification_status == "verified"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
+        )
+        is_admin = (
+            current_user is not None
+            and current_user.role == "admin"
+            and current_user.account_status == "active"
+        )
+        if (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is inactive or suspended",
             )
-            if (
-                listing.is_deleted
-                or listing.status != STATUS_ACTIVE
-                or listing.available_quantity <= 0
-                or expires_at <= now
-                or not farmer_active_and_verified
-            ):
+
+        if not (is_active_owner or is_admin):
+            if not self._is_listing_publicly_visible(listing):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Listing '{listing_id}' not found",
@@ -619,7 +649,7 @@ class ListingService:
         user: User,
     ) -> None:
         """Delete an image attached to a listing owned by caller."""
-        self._get_owned_listing(listing_id, user)
+        self._get_owned_listing(listing_id, user, for_update=True)
 
         image = self.repository.get_listing_image(image_id=image_id, listing_id=listing_id)
         if not image:
@@ -650,7 +680,7 @@ class ListingService:
         user: User,
     ) -> ListingImageResponse:
         """Mark an image as primary thumbnail for a listing owned by caller."""
-        self._get_owned_listing(listing_id, user)
+        self._get_owned_listing(listing_id, user, for_update=True)
 
         updated = self.repository.set_primary_image(listing_id=listing_id, image_id=image_id)
         if not updated:
@@ -690,25 +720,28 @@ class ListingService:
                 detail=f"Image '{image_id}' not found",
             )
 
-        is_owner = current_user is not None and (listing.farmer_id == current_user.id)
-        is_admin = current_user is not None and (current_user.role == "admin")
-
-        if not (is_owner or is_admin):
-            now = datetime.now(timezone.utc)
-            expires_at = _ensure_tz_aware(listing.expires_at)
-            farmer = listing.farmer
-            farmer_active_and_verified = (
-                farmer is not None
-                and farmer.account_status == "active"
-                and farmer.verification_status == "verified"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
+        )
+        is_admin = (
+            current_user is not None
+            and current_user.role == "admin"
+            and current_user.account_status == "active"
+        )
+        if (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is inactive or suspended",
             )
-            if (
-                listing.is_deleted
-                or listing.status != STATUS_ACTIVE
-                or listing.available_quantity <= 0
-                or expires_at <= now
-                or not farmer_active_and_verified
-            ):
+
+        if not (is_active_owner or is_admin):
+            if not self._is_listing_publicly_visible(listing):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Image '{image_id}' not found",

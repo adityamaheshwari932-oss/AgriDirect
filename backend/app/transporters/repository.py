@@ -32,17 +32,25 @@ class TransporterRepository:
             .first()
         )
 
-    def get_profile_by_id(self, profile_id: uuid.UUID) -> TransporterProfile | None:
+    def get_profile_by_id(
+        self, profile_id: uuid.UUID, *, active_verified_only: bool = False
+    ) -> TransporterProfile | None:
         """Fetch transporter profile by profile primary key."""
-        return (
+        query = (
             self.db.query(TransporterProfile)
             .options(
                 joinedload(TransporterProfile.service_areas),
                 joinedload(TransporterProfile.user),
             )
             .filter(TransporterProfile.id == profile_id)
-            .first()
         )
+        if active_verified_only:
+            query = query.join(TransporterProfile.user).filter(
+                User.role == "transporter",
+                User.account_status == "active",
+                User.verification_status == "verified",
+            )
+        return query.first()
 
     def update_profile(
         self, profile: TransporterProfile, update_data: dict
@@ -216,6 +224,16 @@ class TransporterRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none()
 
+    def lock_order_by_source_offer_id(self, offer_id: uuid.UUID) -> Order | None:
+        """Acquire a PostgreSQL FOR UPDATE row lock on the Order generated from an offer."""
+        stmt = (
+            select(Order)
+            .where(Order.source_offer_id == offer_id)
+            .with_for_update(of=Order)
+            .execution_options(populate_existing=True)
+        )
+        return self.db.execute(stmt).scalar_one_or_none()
+
     def lock_offer(self, offer_id: uuid.UUID) -> Offer | None:
         """Acquire a PostgreSQL FOR UPDATE row lock on Offer."""
         stmt = (
@@ -352,16 +370,58 @@ class TransporterRepository:
         order_id: uuid.UUID | None = None,
         offer_id: uuid.UUID | None = None,
     ) -> TransportConnectionRequest | None:
-        """Check if an active pending or awaiting-approval request already exists between requester and transporter for this deal."""
+        """Check if an active or approved request exists for this transporter and deal scope."""
+        active_or_approved = [
+            "pending",
+            "transporter_accepted",
+            "accepted",
+            "counterparty_approved",
+            "approved",
+        ]
         query = self.db.query(TransportConnectionRequest).filter(
-            TransportConnectionRequest.requester_id == requester_id,
             TransportConnectionRequest.transporter_id == transporter_id,
-            TransportConnectionRequest.status.in_(["pending", "transporter_accepted", "accepted"]),
+            TransportConnectionRequest.status.in_(active_or_approved),
         )
-        if order_id:
+        if order_id is not None and offer_id is not None:
+            query = query.filter(
+                or_(
+                    TransportConnectionRequest.order_id == order_id,
+                    TransportConnectionRequest.offer_id == offer_id,
+                )
+            )
+        elif order_id is not None:
             query = query.filter(TransportConnectionRequest.order_id == order_id)
-        if offer_id:
+        elif offer_id is not None:
             query = query.filter(TransportConnectionRequest.offer_id == offer_id)
+        else:
+            query = query.filter(
+                TransportConnectionRequest.order_id.is_(None),
+                TransportConnectionRequest.offer_id.is_(None),
+                TransportConnectionRequest.requester_id == requester_id,
+            )
+        return query.first()
+
+    def find_approved_request_for_deal(
+        self,
+        *,
+        order_id: uuid.UUID | None = None,
+        offer_id: uuid.UUID | None = None,
+        exclude_request_id: uuid.UUID | None = None,
+    ) -> TransportConnectionRequest | None:
+        """Return an existing bilaterally approved transport request for an offer or order."""
+        clauses = []
+        if order_id is not None:
+            clauses.append(TransportConnectionRequest.order_id == order_id)
+        if offer_id is not None:
+            clauses.append(TransportConnectionRequest.offer_id == offer_id)
+        if not clauses:
+            return None
+        query = self.db.query(TransportConnectionRequest).filter(
+            TransportConnectionRequest.status.in_(("counterparty_approved", "approved")),
+            or_(*clauses),
+        )
+        if exclude_request_id is not None:
+            query = query.filter(TransportConnectionRequest.id != exclude_request_id)
         return query.first()
 
     def list_connection_requests(

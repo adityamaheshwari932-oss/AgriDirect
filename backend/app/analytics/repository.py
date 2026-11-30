@@ -11,6 +11,7 @@ Zero data modification: this module executes read queries only.
 """
 
 import uuid
+from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
@@ -253,19 +254,19 @@ class AnalyticsRepository:
         unit: Optional[str] = None,
         start_dt: Optional[datetime] = None,
         end_dt: Optional[datetime] = None,
-    ) -> Tuple[Decimal, int, Decimal]:
-        """Compute audited approved fulfillment volume and closed residual forfeited demand.
+    ) -> Dict[str, Any]:
+        """Compute audited approved fulfillment volume, residual demand, unit, and privacy counts.
 
         Permanent Fulfillment Rule:
         Approved fulfillment records are counted permanently even if the parent
         requirement was later soft-deleted or closed.
         Residual forfeited demand excludes soft-deleted requirements.
         """
-        # A. Audited Approved Fulfillment Volume
         approval_stmt = (
             select(
-                func.coalesce(func.sum(RequirementFulfillmentApproval.approved_quantity), 0),
-                func.count(RequirementFulfillmentApproval.id),
+                RequirementFulfillmentApproval.approved_quantity.label("qty"),
+                BuyerRequirement.buyer_id.label("buyer_id"),
+                BuyerRequirement.unit.label("unit"),
             )
             .join(BuyerRequirement, RequirementFulfillmentApproval.requirement_id == BuyerRequirement.id)
             .where(RequirementFulfillmentApproval.status == APPROVAL_STATUS_APPROVED)
@@ -294,13 +295,14 @@ class AnalyticsRepository:
         if end_dt:
             approval_stmt = approval_stmt.where(RequirementFulfillmentApproval.created_at < end_dt)
 
-        appr_vol, appr_cnt = db.execute(approval_stmt).one()
-        audited_volume = Decimal(str(appr_vol or 0))
-        audited_count = int(appr_cnt or 0)
+        approval_rows = db.execute(approval_stmt).mappings().all()
 
-        # B. Closed Residual Unfulfilled Quantity (non-deleted, closed/expired requirements)
         closed_stmt = (
-            select(func.coalesce(func.sum(BuyerRequirement.remaining_quantity), 0))
+            select(
+                BuyerRequirement.remaining_quantity.label("qty"),
+                BuyerRequirement.buyer_id.label("buyer_id"),
+                BuyerRequirement.unit.label("unit"),
+            )
             .where(
                 BuyerRequirement.is_deleted.is_(False),
                 BuyerRequirement.status.in_([
@@ -333,10 +335,30 @@ class AnalyticsRepository:
         if end_dt:
             closed_stmt = closed_stmt.where(BuyerRequirement.created_at < end_dt)
 
-        residual_res = db.execute(closed_stmt).scalar()
-        residual_volume = Decimal(str(residual_res or 0))
+        closed_rows = db.execute(closed_stmt).mappings().all()
 
-        return audited_volume, audited_count, residual_volume
+        resolved_unit = unit
+        if not resolved_unit and (approval_rows or closed_rows):
+            unit_counts: Dict[str, int] = defaultdict(int)
+            for r in approval_rows:
+                unit_counts[str(r["unit"])] += 1
+            for r in closed_rows:
+                unit_counts[str(r["unit"])] += 1
+            resolved_unit = max(unit_counts.keys(), key=lambda u: unit_counts[u])
+
+        if resolved_unit:
+            approval_rows = [
+                r for r in approval_rows if str(r["unit"]).lower() == resolved_unit.lower()
+            ]
+            closed_rows = [
+                r for r in closed_rows if str(r["unit"]).lower() == resolved_unit.lower()
+            ]
+
+        return {
+            "unit": resolved_unit,
+            "approval_rows": [dict(r) for r in approval_rows],
+            "closed_rows": [dict(r) for r in closed_rows],
+        }
 
     # -----------------------------------------------------------------------
     # 4. User Performance Queries (Farmer / Buyer)

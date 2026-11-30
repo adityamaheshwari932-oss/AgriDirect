@@ -150,11 +150,17 @@ class OrderRepository:
         )
         return self.db.scalars(stmt).unique().one_or_none()
 
-    def get_by_idempotency_key(self, idempotency_key: str) -> Optional[Order]:
-        """Fetch an order by client-supplied idempotency key."""
+    def get_by_idempotency_key(
+        self,
+        idempotency_key: str,
+        buyer_id: Optional[uuid.UUID] = None,
+    ) -> Optional[Order]:
+        """Fetch an order by client-supplied idempotency key scoped by buyer when provided."""
         if not idempotency_key:
             return None
         stmt = select(Order).where(Order.idempotency_key == idempotency_key)
+        if buyer_id is not None:
+            stmt = stmt.where(Order.buyer_id == buyer_id)
         return self.db.scalars(stmt).unique().one_or_none()
 
     def generate_order_number(self) -> str:
@@ -232,21 +238,29 @@ class OrderRepository:
         """List orders with strict role-based visibility, status filtering, and pagination."""
         base_query = select(Order).options(selectinload(Order.items))
 
-        # Authorization filtering: non-admins must be buyer or farmer
+        # Authorization filtering: non-admins see orders as buyer, farmer, or assigned transporter
         if not is_admin:
             if role_filter == "buyer":
                 base_query = base_query.where(Order.buyer_id == user_id)
             elif role_filter == "farmer":
                 base_query = base_query.where(Order.farmer_id == user_id)
+            elif role_filter == "transporter":
+                base_query = base_query.where(Order.transporter_id == user_id)
             else:
                 base_query = base_query.where(
-                    or_(Order.buyer_id == user_id, Order.farmer_id == user_id)
+                    or_(
+                        Order.buyer_id == user_id,
+                        Order.farmer_id == user_id,
+                        Order.transporter_id == user_id,
+                    )
                 )
         else:
             if role_filter == "buyer":
                 base_query = base_query.where(Order.buyer_id == user_id)
             elif role_filter == "farmer":
                 base_query = base_query.where(Order.farmer_id == user_id)
+            elif role_filter == "transporter":
+                base_query = base_query.where(Order.transporter_id == user_id)
 
         if status_filter:
             base_query = base_query.where(Order.status == status_filter)

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.models.listing import (
     STATUS_ACTIVE,
     STATUS_CLOSED,
+    STATUS_PARTIALLY_FULFILLED,
     ListingImage,
     ProduceCategory,
     ProduceListing,
@@ -175,7 +176,7 @@ class ListingRepository:
             .join(ProduceListing.farmer)
             .filter(
                 ProduceListing.is_deleted.is_(False),
-                ProduceListing.status == STATUS_ACTIVE,
+                ProduceListing.status.in_((STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED)),
                 ProduceListing.available_quantity > 0,
                 ProduceListing.expires_at > now,
                 User.account_status == "active",

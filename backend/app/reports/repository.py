@@ -49,9 +49,13 @@ class ReportRepository:
         self.db.flush()
         return report
 
-    def get_by_id(self, report_id: uuid.UUID) -> Optional[UserReport]:
+    def get_by_id(
+        self, report_id: uuid.UUID, *, for_update: bool = False
+    ) -> Optional[UserReport]:
         """Fetch a single report by primary key."""
         stmt = select(UserReport).where(UserReport.id == report_id)
+        if for_update:
+            stmt = stmt.with_for_update(of=UserReport)
         return self.db.scalars(stmt).first()
 
     def list_for_reporter(
