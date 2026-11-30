@@ -48,5 +48,6 @@
   "valid_approved_qty": "Please enter a valid approved quantity greater than 0.",
   "valid_price_gt_zero": "Please specify a valid wholesale unit price greater than 0.",
   "valid_quantity_gt_zero": "Please specify a valid physical quantity greater than 0.",
-  "vehicle_reg_required": "Vehicle registration plate is required."
+  "vehicle_reg_required": "Vehicle registration plate is required.",
+  "experience_non_negative": "Experience years cannot be negative."
 }

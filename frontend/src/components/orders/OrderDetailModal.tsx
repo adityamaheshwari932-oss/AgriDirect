@@ -25,9 +25,13 @@ import { useTranslation } from "react-i18next";
 import { ordersApi } from "../../api/orders";
 import { chatApi } from "../../api/chat";
 import { paymentsApi } from "../../api/payments";
+import { transportersApi } from "../../api/transporters";
+import { AuthImage } from "../ui/AuthMedia";
+import { openAuthenticatedBlob } from "../../utils/authMedia";
 import { useAuth } from "../../store/authStore";
 import type { OrderDetail, OrderAmendment } from "../../types/orders";
 import type { PaymentSummary } from "../../types/payments";
+import type { TransportStatus } from "../../types/transporter";
 import { formatDate, formatNumber } from "../../utils/formatters";
 import { OrderCancelModal } from "./OrderCancelModal";
 import { AmendmentProposalModal } from "./AmendmentProposalModal";
@@ -78,10 +82,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   // Action states
   const [isConfirming, setIsConfirming] = useState(false);
   const [isMarkingDelivery, setIsMarkingDelivery] = useState(false);
+  const [isUpdatingTransport, setIsUpdatingTransport] = useState(false);
+  const [transportNote, setTransportNote] = useState("");
   const [isMessaging, setIsMessaging] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [processingAmendmentId, setProcessingAmendmentId] = useState<string | null>(null);
+
+  const isTransporterUser = user?.role === "transporter";
 
   const loadOrderData = useCallback(async () => {
     if (!orderId) {
@@ -94,14 +102,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      const [orderData, amendmentData, paymentData] = await Promise.all([
-        ordersApi.getOrderDetail(orderId),
-        ordersApi.listAmendments(orderId).catch(() => ({ items: [], total: 0 })),
-        paymentsApi.getOrderPaymentSummary(orderId).catch(() => null),
-      ]);
-      setOrder(orderData);
-      setAmendments(amendmentData.items || []);
-      setPaymentSummary(paymentData);
+      if (isTransporterUser) {
+        const orderData = await ordersApi.getOrderDetail(orderId);
+        setOrder(orderData);
+        setAmendments([]);
+        setPaymentSummary(null);
+      } else {
+        const [orderData, amendmentData, paymentData] = await Promise.all([
+          ordersApi.getOrderDetail(orderId),
+          ordersApi.listAmendments(orderId).catch(() => ({ items: [], total: 0 })),
+          paymentsApi.getOrderPaymentSummary(orderId).catch(() => null),
+        ]);
+        setOrder(orderData);
+        setAmendments(amendmentData.items || []);
+        setPaymentSummary(paymentData);
+      }
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -111,7 +126,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [orderId, t]);
+  }, [orderId, isTransporterUser, t]);
 
   useEffect(() => {
     void loadOrderData();
@@ -119,10 +134,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 
   if (!orderId) return null;
 
-  const isFarmerSeller =
-    Boolean(user && (order?.farmer_id === user.id || (user.role === "farmer" && order?.buyer_id !== user.id)));
+  const isFarmerSeller = Boolean(user && order && order.farmer_id === user.id);
+  const isBuyerOwner = Boolean(user && order && order.buyer_id === user.id);
+  const isParticipant = Boolean(isBuyerOwner || isFarmerSeller);
+  const isAssignedTransporter = Boolean(
+    user && order && user.role === "transporter" && order.transporter_id === user.id
+  );
+  const canViewCommercialSections = Boolean(isParticipant || user?.role === "admin");
 
-  const isParticipant = Boolean(user && order && (order.buyer_id === user.id || order.farmer_id === user.id));
   const hasMarkedCompletion = Boolean(user && order && order.delivery_completion_marked_by_user_id === user.id);
   const canArrangeDelivery = Boolean(isParticipant && order?.delivery_status === "not_arranged");
   const canMarkDeliveryCompleted = Boolean(isParticipant && order?.delivery_status === "arranged");
@@ -131,6 +150,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   );
   const isAwaitingCounterpartyAck = Boolean(
     isParticipant && order?.delivery_status === "completion_marked" && hasMarkedCompletion
+  );
+
+  const currentTransportStatus = (order?.transport_status || "none").toLowerCase();
+  const canUpdateTransportStatus = Boolean(
+    isAssignedTransporter &&
+      user?.verification_status === "verified" &&
+      order &&
+      !["cancelled", "completed", "disputed"].includes(order.status) &&
+      !["delivered", "cancelled"].includes(currentTransportStatus)
+  );
+  const canAddTransportNotes = Boolean(
+    isAssignedTransporter &&
+      user?.verification_status === "verified" &&
+      order &&
+      !["cancelled", "completed"].includes(order.status)
   );
 
   const counterpartyId = isFarmerSeller ? order?.buyer_id || "" : order?.farmer_id || "";
@@ -216,6 +250,46 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       setActionError(msg);
     } finally {
       setIsConfirming(false);
+    }
+  };
+
+  const handleCoordinateTransport = async (nextStatus?: TransportStatus) => {
+    if (!order || !isAssignedTransporter) return;
+    if (!nextStatus && !transportNote.trim()) return;
+    setIsUpdatingTransport(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await transportersApi.coordinateOrderTransport(order.id, {
+        transport_status: nextStatus,
+        delivery_notes: transportNote.trim() || undefined,
+      });
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              transport_status: updated.transport_status,
+              delivery_notes: updated.delivery_notes ?? prev.delivery_notes,
+            }
+          : prev
+      );
+      setTransportNote("");
+      setActionSuccess(
+        nextStatus
+          ? t("orders:detail.transport_updated", "Transport status updated to {{status}}.", {
+              status: nextStatus.replace(/_/g, " "),
+            })
+          : t("orders:detail.transport_note_saved", "Transport dispatch note added.")
+      );
+      if (onOrderUpdated) onOrderUpdated();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : t("orders:detail.transport_update_failed", "Failed to update transport status.");
+      setActionError(msg);
+    } finally {
+      setIsUpdatingTransport(false);
     }
   };
 
@@ -430,14 +504,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               {order && getOrderStatusBadge(order.status)}
             </div>
             <p className="text-xs text-muted-foreground">
-              {t(
-                "orders:detail.subtitle",
-                "Official binding trade record created via bilateral negotiation on AgriDirect"
-              )}
+              {isAssignedTransporter
+                ? t(
+                    "orders:detail.transporter_subtitle",
+                    "Assigned logistics dispatch specifications and live hauling milestones"
+                  )
+                : t(
+                    "orders:detail.subtitle",
+                    "Official binding trade record created via bilateral negotiation on AgriDirect"
+                  )}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {order && (order.status === "completed" || order.status === "confirmed") && (
+            {order &&
+              canViewCommercialSections &&
+              (order.status === "completed" || order.status === "confirmed") && (
               <button
                 type="button"
                 onClick={() => setIsSlipModalOpen(true)}
@@ -709,6 +790,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       {formatDeliveryStatus(order.delivery_status)}
                     </span>
                   </div>
+                  {(order.transporter_id || (order.transport_status && order.transport_status !== "none")) && (
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      {t("orders:detail.transport_status_label", "Hauling Transit Status:")}{" "}
+                      <span className="font-semibold text-foreground capitalize">
+                        {formatDeliveryStatus(order.transport_status)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -726,26 +815,135 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   </h3>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {order.images.map((img) => (
-                      <a
+                      <button
                         key={img.id}
-                        href={img.image_url}
-                        target="_blank"
-                        rel="noreferrer"
+                        type="button"
+                        onClick={() => void openAuthenticatedBlob(img.image_url, `order-image-${img.id}`)}
                         className="group relative aspect-video rounded-lg overflow-hidden border border-border hover:border-primary transition-all bg-secondary/30 flex items-center justify-center"
                       >
-                        <img
+                        <AuthImage
                           src={img.image_url}
                           alt="Order document"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />
-                      </a>
+                      </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Delivery Coordination Controls */}
-              {order.status !== "cancelled" &&
+              {/* Transporter Dispatch & Transit Controls (Assigned Transporter Only) */}
+              {isAssignedTransporter && (
+                <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+                      <Truck className="w-4 h-4" aria-hidden="true" />
+                      {t("orders:detail.transporter_controls_title", "Transporter Dispatch & Transit Controls")}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {t("orders:detail.transport_stage_label", "Transit Stage:")}{" "}
+                      <span className="font-semibold text-foreground capitalize">
+                        {formatDeliveryStatus(order.transport_status)}
+                      </span>
+                    </span>
+                  </div>
+
+                  {user?.verification_status !== "verified" ? (
+                    <p className="text-xs text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5">
+                      {t(
+                        "orders:detail.transporter_verify_required",
+                        "Your transportation provider account must be verified before updating transit milestones."
+                      )}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {t(
+                          "orders:detail.transporter_controls_desc",
+                          "Update live hauling progress for this order. Physical delivery status is recorded separately from buyer-farmer receipt acknowledgement."
+                        )}
+                      </p>
+
+                      {canAddTransportNotes && (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={transportNote}
+                            onChange={(e) => setTransportNote(e.target.value)}
+                            disabled={isUpdatingTransport}
+                            placeholder={t(
+                              "orders:detail.transport_note_placeholder",
+                              "Optional dispatch or transit note (vehicle dispatch, ETA, gate receipt)..."
+                            )}
+                            className="flex-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                          <button
+                            type="button"
+                            disabled={isUpdatingTransport || !transportNote.trim()}
+                            onClick={() => void handleCoordinateTransport(undefined)}
+                            className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground hover:bg-secondary text-xs font-semibold transition-colors disabled:opacity-50"
+                          >
+                            {t("orders:detail.btn_save_dispatch_note", "Add Dispatch Note")}
+                          </button>
+                        </div>
+                      )}
+
+                      {canUpdateTransportStatus && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {(currentTransportStatus === "none" ||
+                            currentTransportStatus === "assigned") && (
+                            <button
+                              type="button"
+                              disabled={isUpdatingTransport}
+                              onClick={() => void handleCoordinateTransport("in_transit")}
+                              className="px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold shadow-xs transition-colors flex items-center gap-1 disabled:opacity-50"
+                            >
+                              {isUpdatingTransport ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
+                              <span>{t("orders:detail.btn_mark_in_transit", "Mark In Transit")}</span>
+                            </button>
+                          )}
+                          {(currentTransportStatus === "none" ||
+                            currentTransportStatus === "assigned" ||
+                            currentTransportStatus === "in_transit") && (
+                            <button
+                              type="button"
+                              disabled={isUpdatingTransport}
+                              onClick={() => void handleCoordinateTransport("delivered")}
+                              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-xs transition-colors flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {t("orders:detail.btn_mark_physically_delivered", "Mark Physically Delivered")}
+                              </span>
+                            </button>
+                          )}
+                          {(currentTransportStatus === "none" ||
+                            currentTransportStatus === "assigned" ||
+                            currentTransportStatus === "in_transit") && (
+                            <button
+                              type="button"
+                              disabled={isUpdatingTransport}
+                              onClick={() => void handleCoordinateTransport("cancelled")}
+                              className="px-3.5 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold transition-colors flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t("orders:detail.btn_cancel_transport", "Cancel Transport")}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Delivery Coordination Controls (Buyer & Farmer Participants Only) */}
+              {isParticipant &&
+                order.status !== "cancelled" &&
                 order.status !== "completed" &&
                 order.status !== "disputed" && (
                 <div className="p-4 rounded-xl bg-primary-50/40 border border-primary/20 space-y-2">
@@ -823,57 +1021,61 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 </div>
               )}
 
-              {/* Transportation & Hauling Connection Section */}
-              <DealTransportSection
-                orderId={order.id}
-                orderNumber={order.order_number}
-                offerId={order.source_offer_id || null}
-                deliveryAddress={order.delivery_destination_address || ""}
-                cargoDescription={order.items?.map((it) => `${it.product_name} (${it.quantity} ${it.unit})`).join(", ")}
-                weightKg={
-                  order.items?.reduce(
-                    (acc, it) => (it.unit?.toLowerCase() === "kg" ? acc + Number(it.quantity) : acc),
-                    0
-                  ) || undefined
-                }
-                requiredDeliveryDate={order.delivery_arranged_date || undefined}
-                canRequest={isParticipant}
-                onTransportUpdated={() => void loadOrderData()}
-              />
+              {/* Transportation & Hauling Connection Section (Participants & Admin Only) */}
+              {canViewCommercialSections && (
+                <DealTransportSection
+                  orderId={order.id}
+                  orderNumber={order.order_number}
+                  offerId={order.source_offer_id || null}
+                  deliveryAddress={order.delivery_destination_address || ""}
+                  cargoDescription={order.items?.map((it) => `${it.product_name} (${it.quantity} ${it.unit})`).join(", ")}
+                  weightKg={
+                    order.items?.reduce(
+                      (acc, it) => (it.unit?.toLowerCase() === "kg" ? acc + Number(it.quantity) : acc),
+                      0
+                    ) || undefined
+                  }
+                  requiredDeliveryDate={order.delivery_arranged_date || undefined}
+                  canRequest={isParticipant}
+                  onTransportUpdated={() => void loadOrderData()}
+                />
+              )}
 
-              {/* Payment Settlement Tracking */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
-                    {t(
-                      "orders:detail.payment_tracking_title",
-                      "Off-Platform Payment Tracking"
-                    )}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsPaymentHistoryOpen(true)}
-                      className="text-xs font-semibold text-primary hover:underline"
-                    >
-                      {t("orders:detail.payment_history_link", "Payment History")}
-                    </button>
-                    {!isFarmerSeller && order.status !== "cancelled" && (
+              {/* Payment Settlement Tracking (Participants & Admin Only) */}
+              {canViewCommercialSections && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                      {t(
+                        "orders:detail.payment_tracking_title",
+                        "Off-Platform Payment Tracking"
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setIsPaymentRecordOpen(true)}
-                        className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-xs font-semibold shadow-xs hover:bg-primary/90 transition-colors"
+                        onClick={() => setIsPaymentHistoryOpen(true)}
+                        className="text-xs font-semibold text-primary hover:underline"
                       >
-                        {t("orders:detail.btn_record_payment", "+ Record Payment")}
+                        {t("orders:detail.payment_history_link", "Payment History")}
                       </button>
-                    )}
+                      {isBuyerOwner && order.status !== "cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() => setIsPaymentRecordOpen(true)}
+                          className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-xs font-semibold shadow-xs hover:bg-primary/90 transition-colors"
+                        >
+                          {t("orders:detail.btn_record_payment", "+ Record Payment")}
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  <PaymentSummaryCard summary={paymentSummary} isLoading={isLoading} />
                 </div>
-                <PaymentSummaryCard summary={paymentSummary} isLoading={isLoading} />
-              </div>
+              )}
 
-              {/* Completed Order Review Section */}
-              {order.status === "completed" && (
+              {/* Completed Order Review Section (Buyer & Farmer Participants Only) */}
+              {isParticipant && order.status === "completed" && (
                 <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                   <div>
                     <span className="font-bold text-foreground flex items-center gap-1.5">
@@ -901,26 +1103,27 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 </div>
               )}
 
-              {/* Amendments Section */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
-                    {t(
-                      "orders:detail.amendments_count",
-                      "Post-Finalization Amendments ({{count}})",
-                      { count: amendments.length }
+              {/* Amendments Section (Participants & Admin Only) */}
+              {canViewCommercialSections && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                      {t(
+                        "orders:detail.amendments_count",
+                        "Post-Finalization Amendments ({{count}})",
+                        { count: amendments.length }
+                      )}
+                    </span>
+                    {isParticipant && order.status === "confirmed" && !hasPendingAmendment && (
+                      <button
+                        type="button"
+                        onClick={() => setIsAmendmentModalOpen(true)}
+                        className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                      >
+                        {t("orders:detail.btn_propose_amendment", "+ Propose Amendment")}
+                      </button>
                     )}
-                  </span>
-                  {order.status === "confirmed" && !hasPendingAmendment && (
-                    <button
-                      type="button"
-                      onClick={() => setIsAmendmentModalOpen(true)}
-                      className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
-                    >
-                      {t("orders:detail.btn_propose_amendment", "+ Propose Amendment")}
-                    </button>
-                  )}
-                </div>
+                  </div>
 
                 {amendments.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic">
@@ -1026,7 +1229,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     })}
                   </div>
                 )}
-              </div>
+                </div>
+              )}
 
               {/* System Governance & Non-Involvement Notice */}
               <div className="p-3.5 rounded-xl bg-secondary/40 border border-border text-[11px] text-muted-foreground flex items-start gap-2.5">
@@ -1047,15 +1251,18 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           <div className="flex items-center gap-3">
             {order && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setIsAuditModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors"
-                >
-                  <History className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t("orders:detail.btn_audit_ledger", "Audit Ledger")}</span>
-                </button>
-                {(order.status === "completed" || order.status === "confirmed") && (
+                {canViewCommercialSections && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAuditModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors"
+                  >
+                    <History className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t("orders:detail.btn_audit_ledger", "Audit Ledger")}</span>
+                  </button>
+                )}
+                {canViewCommercialSections &&
+                  (order.status === "completed" || order.status === "confirmed") && (
                   <button
                     type="button"
                     onClick={() => setIsSlipModalOpen(true)}
@@ -1065,29 +1272,33 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <span>{t("orders:detail.btn_print_slip", "Print Slip")}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handleMessageCounterparty}
-                  disabled={isMessaging}
-                  className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-semibold transition-colors disabled:opacity-50"
-                >
-                  {isMessaging ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <MessageSquare className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {t("orders:detail.btn_message_counterparty", "Message Counterparty")}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsReportModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs text-destructive hover:underline font-semibold transition-colors"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>{t("orders:detail.btn_report", "Report")}</span>
-                </button>
+                {isParticipant && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleMessageCounterparty}
+                      disabled={isMessaging}
+                      className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-semibold transition-colors disabled:opacity-50"
+                    >
+                      {isMessaging ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <MessageSquare className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {t("orders:detail.btn_message_counterparty", "Message Counterparty")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsReportModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 text-xs text-destructive hover:underline font-semibold transition-colors"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <span>{t("orders:detail.btn_report", "Report")}</span>
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1101,8 +1312,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               {t("common:actions.close", "Close")}
             </button>
 
-            {/* Cancel Button */}
-            {order && (order.status === "pending" || order.status === "confirmed") && (
+            {/* Cancel Button (Order Buyer/Farmer Participants Only) */}
+            {order &&
+              isParticipant &&
+              (order.status === "pending" || order.status === "confirmed") && (
               <button
                 type="button"
                 onClick={() => setIsCancelModalOpen(true)}

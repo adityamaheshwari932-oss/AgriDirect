@@ -96,6 +96,7 @@ export const TransporterDashboardPage: React.FC = () => {
         prev.map((r) => (r.id === requestId ? updated : r))
       );
       setRespondingRequestId(null);
+      setResponseText("");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to accept request");
     } finally {
@@ -114,6 +115,8 @@ export const TransporterDashboardPage: React.FC = () => {
         prev.map((r) => (r.id === requestId ? updated : r))
       );
       setDecliningRequestId(null);
+      setRejectionReason("");
+      setResponseText("");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to decline request");
     } finally {
@@ -784,6 +787,7 @@ export const TransporterDashboardPage: React.FC = () => {
                               setDecliningRequestId(req.id);
                               setRespondingRequestId(null);
                               setRejectionReason("");
+                              setResponseText("");
                             }}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                           >

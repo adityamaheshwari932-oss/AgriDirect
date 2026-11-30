@@ -220,5 +220,7 @@
   "load_failed": "Failed to load transporters",
   "pending_dispatch": "Pending Dispatch",
   "processing": "Processing...",
-  "request_failed": "Failed to submit transport request."
+  "request_failed": "Failed to submit transport request.",
+  "transport_assigned": "Assigned",
+  "transport_delivered": "Delivered"
 }

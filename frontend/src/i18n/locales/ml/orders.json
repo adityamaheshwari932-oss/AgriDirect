@@ -217,7 +217,21 @@
     "trade_slip_tooltip": "Print or download official B2B trade confirmation slip",
     "unable_to_load": "Unable to Load Order",
     "verified_buyer": "Verified Buyer",
-    "verified_producer": "Verified Producer"
+    "verified_producer": "Verified Producer",
+    "btn_cancel_transport": "Cancel Transport",
+    "btn_mark_in_transit": "Mark In Transit",
+    "btn_mark_physically_delivered": "Mark Physically Delivered",
+    "btn_save_dispatch_note": "Add Dispatch Note",
+    "transport_note_placeholder": "Optional dispatch or transit note (vehicle dispatch, ETA, gate receipt)...",
+    "transport_note_saved": "Transport dispatch note added.",
+    "transport_stage_label": "Transit Stage:",
+    "transport_status_label": "Hauling Transit Status:",
+    "transport_update_failed": "Failed to update transport status.",
+    "transport_updated": "Transport status updated to {{status}}.",
+    "transporter_controls_desc": "Update live hauling progress for this order. Physical delivery status is recorded separately from buyer-farmer receipt acknowledgement.",
+    "transporter_controls_title": "Transporter Dispatch & Transit Controls",
+    "transporter_subtitle": "Assigned logistics dispatch specifications and live hauling milestones",
+    "transporter_verify_required": "Your transportation provider account must be verified before updating transit milestones."
   },
   "error_load": "Failed to load orders.",
   "error_title": "Failed to Load Orders",
@@ -266,5 +280,13 @@
   },
   "th_order_number": "Order Number",
   "th_order_status": "Order Status",
-  "view_specifications": "View Order Specifications"
+  "view_specifications": "View Order Specifications",
+  "counterparty_buyer": "Commercial Buyer",
+  "counterparty_producer": "Verified Producer",
+  "th_assignment": "Hauling Assignment",
+  "th_transport_status": "Transit Status",
+  "transporter_empty_desc": "Orders appear here once both deal counterparties approve your transport connection assignment.",
+  "transporter_empty_title": "No Assigned Hauling Orders",
+  "transporter_job_label": "Farmer ↔ Buyer Hauling",
+  "transporter_subtitle": "Assigned agricultural hauling shipments, pickup/drop schedules, and transit milestones"
 }

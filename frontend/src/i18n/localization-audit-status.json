@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "english_total_keys": 2154,
+  "english_total_keys": 2181,
   "english_namespaces": 21,
-  "ui_keys_newly_added_to_english": 1210,
+  "ui_keys_newly_added_to_english": 1237,
   "locales": {
     "as": {
       "expected_script": "Beng",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 626,
-      "english_fallback_pending_translation": 1528,
+      "english_fallback_pending_translation": 1555,
       "purged_wrong_script_entries": 291,
       "purged_scripts_breakdown": {
         "Deva": 290,
@@ -19,9 +19,9 @@
     },
     "bn": {
       "expected_script": "Beng",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 624,
-      "english_fallback_pending_translation": 1530,
+      "english_fallback_pending_translation": 1557,
       "purged_wrong_script_entries": 291,
       "purged_scripts_breakdown": {
         "Deva": 290,
@@ -32,9 +32,9 @@
     },
     "brx": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 915,
-      "english_fallback_pending_translation": 1239,
+      "english_fallback_pending_translation": 1266,
       "purged_wrong_script_entries": 2,
       "purged_scripts_breakdown": {
         "Guru": 1,
@@ -45,9 +45,9 @@
     },
     "doi": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 917,
-      "english_fallback_pending_translation": 1237,
+      "english_fallback_pending_translation": 1264,
       "purged_wrong_script_entries": 0,
       "purged_scripts_breakdown": {},
       "requires_human_linguistic_review": true,
@@ -55,9 +55,9 @@
     },
     "gu": {
       "expected_script": "Gujr",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 747,
-      "english_fallback_pending_translation": 1407,
+      "english_fallback_pending_translation": 1434,
       "purged_wrong_script_entries": 168,
       "purged_scripts_breakdown": {
         "Deva": 168
@@ -67,9 +67,9 @@
     },
     "hi": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 935,
-      "english_fallback_pending_translation": 1219,
+      "english_fallback_pending_translation": 1246,
       "purged_wrong_script_entries": 0,
       "purged_scripts_breakdown": {},
       "requires_human_linguistic_review": true,
@@ -77,9 +77,9 @@
     },
     "kn": {
       "expected_script": "Knda",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 747,
-      "english_fallback_pending_translation": 1407,
+      "english_fallback_pending_translation": 1434,
       "purged_wrong_script_entries": 168,
       "purged_scripts_breakdown": {
         "Deva": 168
@@ -89,9 +89,9 @@
     },
     "kok": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 915,
-      "english_fallback_pending_translation": 1239,
+      "english_fallback_pending_translation": 1266,
       "purged_wrong_script_entries": 2,
       "purged_scripts_breakdown": {
         "Knda": 2
@@ -101,9 +101,9 @@
     },
     "ks": {
       "expected_script": "Arab",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 154,
-      "english_fallback_pending_translation": 2000,
+      "english_fallback_pending_translation": 2027,
       "purged_wrong_script_entries": 763,
       "purged_scripts_breakdown": {
         "Deva": 762,
@@ -114,9 +114,9 @@
     },
     "mai": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 917,
-      "english_fallback_pending_translation": 1237,
+      "english_fallback_pending_translation": 1264,
       "purged_wrong_script_entries": 0,
       "purged_scripts_breakdown": {},
       "requires_human_linguistic_review": true,
@@ -124,9 +124,9 @@
     },
     "ml": {
       "expected_script": "Mlym",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 747,
-      "english_fallback_pending_translation": 1407,
+      "english_fallback_pending_translation": 1434,
       "purged_wrong_script_entries": 168,
       "purged_scripts_breakdown": {
         "Deva": 168
@@ -136,9 +136,9 @@
     },
     "mni": {
       "expected_script": "Mtei",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 434,
-      "english_fallback_pending_translation": 1720,
+      "english_fallback_pending_translation": 1747,
       "purged_wrong_script_entries": 483,
       "purged_scripts_breakdown": {
         "Beng": 281,
@@ -150,9 +150,9 @@
     },
     "mr": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 912,
-      "english_fallback_pending_translation": 1242,
+      "english_fallback_pending_translation": 1269,
       "purged_wrong_script_entries": 3,
       "purged_scripts_breakdown": {
         "Beng": 1,
@@ -163,9 +163,9 @@
     },
     "ne": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 917,
-      "english_fallback_pending_translation": 1237,
+      "english_fallback_pending_translation": 1264,
       "purged_wrong_script_entries": 0,
       "purged_scripts_breakdown": {},
       "requires_human_linguistic_review": true,
@@ -173,9 +173,9 @@
     },
     "or": {
       "expected_script": "Orya",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 492,
-      "english_fallback_pending_translation": 1662,
+      "english_fallback_pending_translation": 1689,
       "purged_wrong_script_entries": 425,
       "purged_scripts_breakdown": {
         "Beng": 211,
@@ -187,9 +187,9 @@
     },
     "pa": {
       "expected_script": "Guru",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 625,
-      "english_fallback_pending_translation": 1529,
+      "english_fallback_pending_translation": 1556,
       "purged_wrong_script_entries": 290,
       "purged_scripts_breakdown": {
         "Deva": 290
@@ -199,9 +199,9 @@
     },
     "sa": {
       "expected_script": "Deva",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 917,
-      "english_fallback_pending_translation": 1237,
+      "english_fallback_pending_translation": 1264,
       "purged_wrong_script_entries": 0,
       "purged_scripts_breakdown": {},
       "requires_human_linguistic_review": true,
@@ -209,9 +209,9 @@
     },
     "sat": {
       "expected_script": "Olck",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 519,
-      "english_fallback_pending_translation": 1635,
+      "english_fallback_pending_translation": 1662,
       "purged_wrong_script_entries": 398,
       "purged_scripts_breakdown": {
         "Beng": 211,
@@ -224,9 +224,9 @@
     },
     "sd": {
       "expected_script": "Arab",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 154,
-      "english_fallback_pending_translation": 2000,
+      "english_fallback_pending_translation": 2027,
       "purged_wrong_script_entries": 763,
       "purged_scripts_breakdown": {
         "Deva": 762,
@@ -237,9 +237,9 @@
     },
     "ta": {
       "expected_script": "Taml",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 747,
-      "english_fallback_pending_translation": 1407,
+      "english_fallback_pending_translation": 1434,
       "purged_wrong_script_entries": 168,
       "purged_scripts_breakdown": {
         "Deva": 168
@@ -249,9 +249,9 @@
     },
     "te": {
       "expected_script": "Telu",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 747,
-      "english_fallback_pending_translation": 1407,
+      "english_fallback_pending_translation": 1434,
       "purged_wrong_script_entries": 168,
       "purged_scripts_breakdown": {
         "Deva": 168
@@ -261,9 +261,9 @@
     },
     "ur": {
       "expected_script": "Arab",
-      "total_keys": 2154,
+      "total_keys": 2181,
       "preserved_native_script": 155,
-      "english_fallback_pending_translation": 1999,
+      "english_fallback_pending_translation": 2026,
       "purged_wrong_script_entries": 762,
       "purged_scripts_breakdown": {
         "Deva": 762

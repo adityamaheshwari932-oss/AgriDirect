@@ -232,7 +232,10 @@ export const MarketplaceSummarySection: React.FC<MarketplaceSummarySectionProps>
                   {t("analytics:approved_fulfillments", "Approved Fulfillments")}
                 </span>
                 <span className="text-2xl font-bold text-emerald-600">
-                  {formatNumber(concludedAudit.approved_fulfillments_count)}
+                  {concludedAudit.approved_fulfillments_count !== null &&
+                  concludedAudit.approved_fulfillments_count !== undefined
+                    ? formatNumber(concludedAudit.approved_fulfillments_count)
+                    : t("analytics:suppressed", "Suppressed")}
                 </span>
               </div>
             </div>

@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../store/authStore";
 import type { UserRole } from "../../types";
@@ -48,6 +48,9 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
     }
     if (user.role === "buyer") {
       return <Navigate to="/dashboard/buyer" replace />;
+    }
+    if (user.role === "transporter") {
+      return <Navigate to="/dashboard/transporter" replace />;
     }
     return <Navigate to="/" replace />;
   }

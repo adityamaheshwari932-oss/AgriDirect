@@ -79,9 +79,11 @@ export interface ActiveDemandSummary {
 
 export interface ConcludedDemandAudit {
   unit?: string | null;
-  audited_approved_fulfillment_quantity: string | number;
-  approved_fulfillments_count: number;
-  closed_residual_unfulfilled_quantity: string | number;
+  audited_approved_fulfillment_quantity?: string | number | null;
+  approved_fulfillments_count?: number | null;
+  closed_residual_unfulfilled_quantity?: string | number | null;
+  is_suppressed?: boolean;
+  distinct_buyers_band?: string | null;
   includes_soft_deleted_requirements: boolean;
   audit_note: string;
 }

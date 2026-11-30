@@ -60,6 +60,8 @@
   "server_attributes_desc": "Controlled by system authorization",
   "toast_buyer_updated": "Commercial business profile updated successfully.",
   "toast_farmer_updated": "Farm profile updated successfully.",
+  "toast_transporter_updated": "Transporter profile updated successfully.",
+  "transportation_provider": "Transportation Service Provider",
   "verification_status": "Verification Status",
   "view_verification_evidence": "View Verification Evidence →",
   "view_verification_requirements": "View Verification Requirements"

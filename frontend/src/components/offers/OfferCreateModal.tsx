@@ -54,8 +54,9 @@ export const OfferCreateModal: React.FC<OfferCreateModalProps> = ({
   const [selectedRequirementId, setSelectedRequirementId] = useState<string>("");
   const [isLoadingRelated, setIsLoadingRelated] = useState(false);
 
-  // Today's date string in YYYY-MM-DD format for min date
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Local today's date string in YYYY-MM-DD format for min/default date (matches server local date.today())
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   useEffect(() => {
     if (!isOpen) {
@@ -70,7 +71,11 @@ export const OfferCreateModal: React.FC<OfferCreateModalProps> = ({
       setUnitPrice(Number(targetListing.price_per_unit) || "");
       setQualityGrade(targetListing.quality_grade || "");
       setDeliveryTerms("Standard delivery / Farm pickup as per agreed terms");
-      setProposedDeliveryDate(targetListing.available_from || todayStr);
+      setProposedDeliveryDate(
+        targetListing.available_from && targetListing.available_from >= todayStr
+          ? targetListing.available_from
+          : todayStr
+      );
 
       // Optionally fetch buyer's active requirements to link
       setIsLoadingRelated(true);

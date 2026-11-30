@@ -77,7 +77,15 @@ export const LandingPage: React.FC = () => {
             </div>
             <div className="flex items-center gap-2.5 self-stretch md:self-auto">
               <Link
-                to={user.role === "admin" ? "/admin/analytics" : user.role === "farmer" ? "/dashboard/farmer" : "/dashboard/buyer"}
+                to={
+                  user.role === "admin"
+                    ? "/admin/analytics"
+                    : user.role === "farmer"
+                    ? "/dashboard/farmer"
+                    : user.role === "transporter"
+                    ? "/dashboard/transporter"
+                    : "/dashboard/buyer"
+                }
                 className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary-700 transition-colors shadow-xs"
               >
                 <span>
@@ -114,7 +122,15 @@ export const LandingPage: React.FC = () => {
             {isAuthenticated ? (
               <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
                 <Link
-                  to={user.role === "admin" ? "/admin/analytics" : user.role === "farmer" ? "/dashboard/farmer" : "/dashboard/buyer"}
+                  to={
+                    user.role === "admin"
+                      ? "/admin/analytics"
+                      : user.role === "farmer"
+                      ? "/dashboard/farmer"
+                      : user.role === "transporter"
+                      ? "/dashboard/transporter"
+                      : "/dashboard/buyer"
+                  }
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary-700 transition-all shadow-sm hover:shadow"
                 >
                   <span>{t("dashboard:landing.open_workspace", "Open Active Workspace")}</span>

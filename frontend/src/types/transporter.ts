@@ -77,11 +77,11 @@ export interface TransporterProfileUpdate {
   vehicle_registration_number?: string;
   is_available?: boolean;
   experience_years?: number;
-  operating_states?: string;
-  bio?: string;
+  operating_states?: string | null;
+  bio?: string | null;
 }
 
-export interface TransporterDetail {
+export interface TransporterProfileRead {
   id: string;
   user_id: string;
   business_name: string;
@@ -97,6 +97,9 @@ export interface TransporterDetail {
   verification_status: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface TransporterDetail extends TransporterProfileRead {
   service_areas: ServiceArea[];
 }
 
@@ -157,7 +160,8 @@ export type TransportRequestStatus =
   | "counterparty_rejected"
   | "declined"
   | "cancelled"
-  | "accepted";
+  | "accepted"
+  | "approved";
 
 export interface TransportConnectionRequestCreate {
   transporter_user_id: string;
