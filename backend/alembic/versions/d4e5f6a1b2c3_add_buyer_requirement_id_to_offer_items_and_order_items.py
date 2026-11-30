@@ -186,6 +186,7 @@ def upgrade() -> None:
         ['requirement_id'],
         unique=False,
         postgresql_where=sa.text("status = 'pending'"),
+        sqlite_where=sa.text("status = 'pending'"),
     )
     op.create_index(
         'idx_req_approvals_order',
@@ -199,6 +200,7 @@ def upgrade() -> None:
         ['reviewed_by_user_id'],
         unique=False,
         postgresql_where=sa.text("reviewed_by_user_id IS NOT NULL"),
+        sqlite_where=sa.text("reviewed_by_user_id IS NOT NULL"),
     )
 
 

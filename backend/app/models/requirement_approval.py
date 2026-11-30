@@ -72,13 +72,11 @@ class RequirementFulfillmentApproval(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True),
         ForeignKey("buyer_requirements.id", ondelete="RESTRICT"),
         nullable=False,
-        index=True,
     )
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("orders.id", ondelete="RESTRICT"),
         nullable=False,
-        index=True,
     )
     order_item_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -106,7 +104,6 @@ class RequirementFulfillmentApproval(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
-        index=True,
     )
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
@@ -226,12 +223,14 @@ class RequirementFulfillmentApproval(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "idx_req_approvals_buyer_pending",
             "requirement_id",
             postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
         ),
         Index("idx_req_approvals_order", "order_id"),
         Index(
             "idx_req_approvals_reviewed_by",
             "reviewed_by_user_id",
             postgresql_where=text("reviewed_by_user_id IS NOT NULL"),
+            sqlite_where=text("reviewed_by_user_id IS NOT NULL"),
         ),
     )
 
