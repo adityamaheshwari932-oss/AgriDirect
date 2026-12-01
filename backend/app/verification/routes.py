@@ -165,6 +165,23 @@ def download_my_document(
     )
 
 
+@router.delete(
+    "/users/me/verification/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["verification"],
+    summary="Delete own pending verification document",
+    description="Deletes an uploaded evidence document attached to the user's active pending verification submission.",
+)
+def delete_my_verification_document(
+    document_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Delete an owned verification document from an active pending submission."""
+    service = VerificationService(db)
+    service.delete_my_document(user=current_user, document_id=document_id)
+
+
 # ---------------------------------------------------------------------------
 # Administrator Verification Endpoints
 # ---------------------------------------------------------------------------

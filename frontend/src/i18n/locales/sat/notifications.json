@@ -8,5 +8,6 @@
   "type_order": "ᱚᱨᱰᱟᱨ ᱟᱯᱰᱮᱴ",
   "type_offer": "ᱯᱨᱥᱛᱟᱵ ᱵᱟᱰᱟᱭ",
   "type_verification": "ᱯᱩᱥᱴᱟᱹᱣ ᱚᱵᱥᱛᱷᱟ",
-  "type_system": "ᱥᱤᱥᱴᱮᱢ ᱜᱵᱷᱨᱱᱮᱱᱥ"
+  "type_system": "ᱥᱤᱥᱴᱮᱢ ᱜᱵᱷᱨᱱᱮᱱᱥ",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

@@ -72,6 +72,7 @@ def upgrade() -> None:
         ['conversation_id'],
         unique=True,
         postgresql_where=sa.text("status = 'pending'"),
+        sqlite_where=sa.text("status = 'pending'"),
     )
 
 

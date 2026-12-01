@@ -8,5 +8,6 @@
   "type_order": "ఆర్డర్ అప్‌డేట్",
   "type_offer": "ఆఫర్ ప్రతిపాదన",
   "type_verification": "ధృవీకరణ స్థితి",
-  "type_system": "సిస్టమ్ నోటీసు"
+  "type_system": "సిస్టమ్ నోటీసు",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

@@ -10,9 +10,8 @@ describe("AnalyticsApi", () => {
   it("retrieves market summary with filters", async () => {
     const mockSummary = {
       provenance: { generated_at: "2026-11-03T19:00:00Z" },
-      privacy: { is_suppressed: false },
-      active_supply: { total_listings_count: 8 },
-      realized_trades: { total_orders_count: 5 },
+      listed_supply: { total_listings_count: 8, privacy: { is_suppressed: false } },
+      realized_trades: { total_trades_count: 5, privacy: { is_suppressed: false } },
     };
     vi.spyOn(apiClient, "get").mockResolvedValue(mockSummary);
 
@@ -24,9 +23,14 @@ describe("AnalyticsApi", () => {
   it("retrieves demand summary", async () => {
     const mockDemand = {
       provenance: { generated_at: "2026-11-03T19:00:00Z" },
-      privacy: { is_suppressed: false },
-      open_demand: { total_requirements_count: 4 },
-      approved_fulfillment: { total_approvals_count: 2 },
+      active_demand: { total_requirements_count: 4, privacy: { is_suppressed: false } },
+      concluded_demand_audit: {
+        audited_approved_fulfillment_quantity: "0.000",
+        approved_fulfillments_count: 2,
+        closed_residual_unfulfilled_quantity: "0.000",
+        includes_soft_deleted_requirements: true,
+        audit_note: "Retained",
+      },
     };
     vi.spyOn(apiClient, "get").mockResolvedValue(mockDemand);
 

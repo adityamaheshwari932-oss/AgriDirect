@@ -61,13 +61,16 @@ def get_optional_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
     db: Session = Depends(get_db),
 ) -> Optional[User]:
-    """Extract authenticated user if Bearer token is provided, or return None."""
+    """Extract active authenticated user if Bearer token is provided, or return None."""
     if not credentials:
         return None
     try:
-        return get_current_user(credentials=credentials, db=db)
+        user = get_current_user(credentials=credentials, db=db)
     except HTTPException:
         return None
+    if user.account_status != "active":
+        return None
+    return user
 
 
 # ---------------------------------------------------------------------------
@@ -162,8 +165,10 @@ def search_marketplace(
     category_slug: Annotated[Optional[str], Query(description="Filter by category slug")] = None,
     q: Annotated[Optional[str], Query(description="Search produce name, title, or description")] = None,
     product_name: Annotated[Optional[str], Query(description="Filter by produce name")] = None,
-    state: Annotated[Optional[str], Query(alias="location_state", description="Filter by sourcing state")] = None,
-    city: Annotated[Optional[str], Query(alias="location_city", description="Filter by sourcing city")] = None,
+    location_state: Annotated[Optional[str], Query(description="Filter by sourcing state")] = None,
+    location_city: Annotated[Optional[str], Query(description="Filter by sourcing city")] = None,
+    state: Annotated[Optional[str], Query(description="Alias filter by sourcing state")] = None,
+    city: Annotated[Optional[str], Query(description="Alias filter by sourcing city")] = None,
     min_price: Annotated[Optional[Decimal], Query(ge=0, description="Minimum price per unit")] = None,
     max_price: Annotated[Optional[Decimal], Query(ge=0, description="Maximum price per unit")] = None,
     unit: Annotated[Optional[str], Query(description="Filter by measurement unit (kg, quintal, bag, etc.)")] = None,
@@ -185,8 +190,8 @@ def search_marketplace(
         category_slug=category_slug,
         search_query=q,
         product_name=product_name,
-        location_state=state,
-        location_city=city,
+        location_state=location_state or state,
+        location_city=location_city or city,
         min_price=min_price,
         max_price=max_price,
         unit=unit,

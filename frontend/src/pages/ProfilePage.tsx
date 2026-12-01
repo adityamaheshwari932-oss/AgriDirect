@@ -14,9 +14,11 @@ import {
   Lock,
   MapPin,
   Calendar,
+  Truck,
 } from "lucide-react";
 import { useAuth } from "../store/authStore";
 import { usersApi } from "../api/users";
+import { transportersApi } from "../api/transporters";
 import { ApiError } from "../api/errors";
 import { ToastContext } from "../components/ui/toast/toastContextDef";
 import {
@@ -29,6 +31,17 @@ import type {
   BuyerProfileUpdate,
   FarmerProfileUpdate,
 } from "../types";
+import type { TransporterProfileUpdate } from "../types/transporter";
+
+const TRANSPORT_TYPE_OPTIONS = [
+  { value: "mini_truck", label: "Mini Truck / Pickup" },
+  { value: "open_body", label: "Open Body Truck" },
+  { value: "covered_truck", label: "Covered Container Truck" },
+  { value: "refrigerated", label: "Refrigerated / Cold Chain" },
+  { value: "tempo", label: "Tempo / Three-Wheeler" },
+  { value: "trailer", label: "Heavy Trailer" },
+  { value: "other", label: "Other Transport" },
+];
 
 const BUYER_TYPE_OPTIONS = [
   { value: "restaurant", label: "Restaurant / Dining" },
@@ -82,11 +95,27 @@ export const ProfilePage: React.FC = () => {
     bio: user?.buyer_profile?.bio || "",
   });
 
+  // Transporter form state
+  const [transporterForm, setTransporterForm] = useState<TransporterProfileUpdate>({
+    business_name: user?.transporter_profile?.business_name || "",
+    contact_name: user?.transporter_profile?.contact_name || "",
+    phone_number: user?.transporter_profile?.phone_number || user?.phone_number || "",
+    transport_type: user?.transporter_profile?.transport_type || "mini_truck",
+    vehicle_capacity_kg: user?.transporter_profile?.vehicle_capacity_kg ?? 1000,
+    vehicle_registration_number:
+      user?.transporter_profile?.vehicle_registration_number || "",
+    experience_years: user?.transporter_profile?.experience_years ?? 0,
+    operating_states: user?.transporter_profile?.operating_states || "",
+    is_available: user?.transporter_profile?.is_available ?? true,
+    bio: user?.transporter_profile?.bio || "",
+  });
+
   if (!user) {
     return null;
   }
 
   const isFarmer = user.role === "farmer";
+  const isTransporter = user.role === "transporter";
 
   const resetFormToCurrent = () => {
     setFarmerForm({
@@ -117,6 +146,20 @@ export const ProfilePage: React.FC = () => {
       postal_code: user.buyer_profile?.postal_code || "",
       procurement_summary: user.buyer_profile?.procurement_summary || "",
       bio: user.buyer_profile?.bio || "",
+    });
+
+    setTransporterForm({
+      business_name: user.transporter_profile?.business_name || "",
+      contact_name: user.transporter_profile?.contact_name || "",
+      phone_number: user.transporter_profile?.phone_number || user.phone_number || "",
+      transport_type: user.transporter_profile?.transport_type || "mini_truck",
+      vehicle_capacity_kg: user.transporter_profile?.vehicle_capacity_kg ?? 1000,
+      vehicle_registration_number:
+        user.transporter_profile?.vehicle_registration_number || "",
+      experience_years: user.transporter_profile?.experience_years ?? 0,
+      operating_states: user.transporter_profile?.operating_states || "",
+      is_available: user.transporter_profile?.is_available ?? true,
+      bio: user.transporter_profile?.bio || "",
     });
     setFieldErrors({});
     setFormError(null);
@@ -193,6 +236,107 @@ export const ProfilePage: React.FC = () => {
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
+  };
+
+  const handleTransporterChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) => {
+    const { name, value, type } = e.target;
+    const checked = (e.target as HTMLInputElement).checked;
+    setTransporterForm((prev) => ({
+      ...prev,
+      [name]:
+        type === "checkbox"
+          ? checked
+          : name === "vehicle_capacity_kg" || name === "experience_years"
+          ? value === ""
+            ? undefined
+            : Number(value)
+          : value,
+    }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const validateTransporterForm = (): boolean => {
+    const errors: Record<string, string> = {};
+    if (!transporterForm.business_name?.trim()) {
+      errors.business_name = t("validation:business_name_required", "Business name is required.");
+    }
+    if (!transporterForm.contact_name?.trim()) {
+      errors.contact_name = t("validation:contact_person_required", "Contact person name is required.");
+    }
+    if (
+      transporterForm.vehicle_capacity_kg === undefined ||
+      Number(transporterForm.vehicle_capacity_kg) <= 0
+    ) {
+      errors.vehicle_capacity_kg = t(
+        "validation:capacity_positive",
+        "Vehicle capacity must be greater than zero."
+      );
+    }
+    if (
+      transporterForm.experience_years !== undefined &&
+      (Number.isNaN(Number(transporterForm.experience_years)) ||
+        Number(transporterForm.experience_years) < 0)
+    ) {
+      errors.experience_years = t(
+        "validation:experience_non_negative",
+        "Experience years cannot be negative."
+      );
+    }
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSaveTransporter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSuccessMessage(null);
+    setFormError(null);
+
+    if (!validateTransporterForm()) {
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const payload: TransporterProfileUpdate = {
+        business_name: transporterForm.business_name?.trim() || undefined,
+        contact_name: transporterForm.contact_name?.trim() || undefined,
+        phone_number: transporterForm.phone_number?.trim() || undefined,
+        transport_type: transporterForm.transport_type || undefined,
+        vehicle_capacity_kg: transporterForm.vehicle_capacity_kg,
+        vehicle_registration_number:
+          transporterForm.vehicle_registration_number?.trim() || undefined,
+        experience_years: transporterForm.experience_years ?? 0,
+        operating_states: transporterForm.operating_states?.trim() || null,
+        is_available: transporterForm.is_available,
+        bio: transporterForm.bio?.trim() || null,
+      };
+      const updatedProfile = await transportersApi.updateMyProfile(payload);
+      setUser({
+        ...user,
+        phone_number: updatedProfile.phone_number || user.phone_number,
+        transporter_profile: updatedProfile,
+      });
+      const okMsg = t("profile:toast_transporter_updated", "Transporter profile updated successfully.");
+      setSuccessMessage(okMsg);
+      toast?.success(okMsg, "Profile Updated");
+      setIsEditing(false);
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        setFormError(err.message || t("profile:error_update", "Failed to update profile. Please try again."));
+      } else {
+        setFormError(t("common:errors.unexpected", "An unexpected error occurred while saving your profile."));
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSaveFarmer = async (e: React.FormEvent) => {
@@ -461,6 +605,11 @@ export const ProfilePage: React.FC = () => {
                   <Tractor className="w-4 h-4 text-primary" aria-hidden="true" />
                   <span>{t("profile:agricultural_producer", "Agricultural Producer")}</span>
                 </>
+              ) : isTransporter ? (
+                <>
+                  <Truck className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <span>{t("profile:transportation_provider", "Transportation Service Provider")}</span>
+                </>
               ) : (
                 <>
                   <Store className="w-4 h-4 text-harvest-600" aria-hidden="true" />
@@ -501,7 +650,11 @@ export const ProfilePage: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <UserIcon className="w-5 h-5 text-primary" aria-hidden="true" />
               <h2 className="text-base font-bold text-foreground">
-                {isFarmer ? "Producer & Farm Information" : "Commercial Entity Information"}
+                {isFarmer
+                  ? "Producer & Farm Information"
+                  : isTransporter
+                  ? "Transportation Service Provider Information"
+                  : "Commercial Entity Information"}
               </h2>
             </div>
             <button
@@ -599,6 +752,103 @@ export const ProfilePage: React.FC = () => {
                   </span>
                   <p className="text-sm text-foreground bg-secondary/30 p-3.5 rounded-lg border border-border leading-relaxed">
                     {user.farmer_profile.bio}
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : isTransporter ? (
+            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-sm">
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Transport Business Name
+                </span>
+                <div className="font-semibold text-foreground">
+                  {user.transporter_profile?.business_name || <span className="text-muted-foreground italic font-normal">Not provided</span>}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Contact Person Name
+                </span>
+                <div className="font-semibold text-foreground">
+                  {user.transporter_profile?.contact_name || <span className="text-muted-foreground italic font-normal">Not provided</span>}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Registered Phone
+                </span>
+                <div className="font-medium text-foreground">
+                  {user.transporter_profile?.phone_number || user.phone_number || <span className="text-muted-foreground italic font-normal">Not provided</span>}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Vehicle Type & Capacity
+                </span>
+                <div className="font-medium text-foreground capitalize">
+                  {user.transporter_profile?.transport_type?.replace(/_/g, " ") || "—"} •{" "}
+                  {user.transporter_profile?.vehicle_capacity_kg ?? 0} kg
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Vehicle Registration
+                </span>
+                <div className="font-mono font-medium text-foreground">
+                  {user.transporter_profile?.vehicle_registration_number || "—"}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Logistics Experience
+                </span>
+                <div className="font-medium text-foreground">
+                  {user.transporter_profile?.experience_years ?? 0}{" "}
+                  {(user.transporter_profile?.experience_years ?? 0) === 1 ? "year" : "years"}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  Dispatch Availability
+                </span>
+                <div>
+                  <span
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                      user.transporter_profile?.is_available
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-secondary text-muted-foreground border border-border"
+                    }`}
+                  >
+                    {user.transporter_profile?.is_available ? "Available for Jobs" : "Currently Unavailable"}
+                  </span>
+                </div>
+              </div>
+
+              {user.transporter_profile?.operating_states && (
+                <div className="space-y-1 sm:col-span-2">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Operating States
+                  </span>
+                  <div className="font-medium text-foreground">
+                    {user.transporter_profile.operating_states}
+                  </div>
+                </div>
+              )}
+
+              {user.transporter_profile?.bio && (
+                <div className="space-y-1 sm:col-span-3 pt-2 border-t border-border">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Logistics Fleet Overview
+                  </span>
+                  <p className="text-sm text-foreground bg-secondary/30 p-3.5 rounded-lg border border-border leading-relaxed">
+                    {user.transporter_profile.bio}
                   </p>
                 </div>
               )}
@@ -701,7 +951,13 @@ export const ProfilePage: React.FC = () => {
           <div className="p-5 border-b border-border flex items-center justify-between">
             <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <Edit3 className="w-4 h-4 text-primary" aria-hidden="true" />
-              <span>{isFarmer ? "Edit Farm & Producer Attributes" : "Edit Commercial Entity Attributes"}</span>
+              <span>
+                {isFarmer
+                  ? "Edit Farm & Producer Attributes"
+                  : isTransporter
+                  ? "Edit Transportation Service Attributes"
+                  : "Edit Commercial Entity Attributes"}
+              </span>
             </h2>
             <span className="text-xs text-muted-foreground">* indicates required field</span>
           </div>
@@ -930,6 +1186,218 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               {/* Form Actions */}
+              <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetFormToCurrent();
+                    setIsEditing(false);
+                  }}
+                  disabled={isSaving}
+                  className="px-4 py-2 rounded-lg border border-border bg-card text-foreground font-medium text-xs sm:text-sm hover:bg-secondary transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  {t("common:actions.cancel", "Cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs sm:text-sm hover:bg-primary-700 transition-colors shadow-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isSaving ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
+                      <span>{t("profile:saving_changes", "Saving Changes...")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" aria-hidden="true" />
+                      <span>{t("profile:save_changes", "Save Changes")}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          ) : isTransporter ? (
+            <form onSubmit={handleSaveTransporter} className="p-6 space-y-6" noValidate>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="edit-transporter-business" className="block text-xs font-medium text-foreground mb-1">
+                    Transport Business Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="edit-transporter-business"
+                    name="business_name"
+                    type="text"
+                    value={transporterForm.business_name || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className={`w-full px-3 py-2 rounded-lg border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary ${
+                      fieldErrors.business_name ? "border-red-400 focus:ring-red-400" : "border-border"
+                    }`}
+                  />
+                  {fieldErrors.business_name && (
+                    <p className="mt-1 text-xs text-red-600">{fieldErrors.business_name}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-contact" className="block text-xs font-medium text-foreground mb-1">
+                    Contact Person Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="edit-transporter-contact"
+                    name="contact_name"
+                    type="text"
+                    value={transporterForm.contact_name || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className={`w-full px-3 py-2 rounded-lg border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary ${
+                      fieldErrors.contact_name ? "border-red-400 focus:ring-red-400" : "border-border"
+                    }`}
+                  />
+                  {fieldErrors.contact_name && (
+                    <p className="mt-1 text-xs text-red-600">{fieldErrors.contact_name}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-phone" className="block text-xs font-medium text-foreground mb-1">
+                    Dispatch Phone Number
+                  </label>
+                  <input
+                    id="edit-transporter-phone"
+                    name="phone_number"
+                    type="tel"
+                    value={transporterForm.phone_number || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-type" className="block text-xs font-medium text-foreground mb-1">
+                    Vehicle Type
+                  </label>
+                  <select
+                    id="edit-transporter-type"
+                    name="transport_type"
+                    value={transporterForm.transport_type || "mini_truck"}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    {TRANSPORT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-capacity" className="block text-xs font-medium text-foreground mb-1">
+                    Vehicle Capacity (kg) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="edit-transporter-capacity"
+                    name="vehicle_capacity_kg"
+                    type="number"
+                    min="1"
+                    value={transporterForm.vehicle_capacity_kg ?? ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className={`w-full px-3 py-2 rounded-lg border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary ${
+                      fieldErrors.vehicle_capacity_kg ? "border-red-400 focus:ring-red-400" : "border-border"
+                    }`}
+                  />
+                  {fieldErrors.vehicle_capacity_kg && (
+                    <p className="mt-1 text-xs text-red-600">{fieldErrors.vehicle_capacity_kg}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-reg" className="block text-xs font-medium text-foreground mb-1">
+                    Vehicle Registration Number
+                  </label>
+                  <input
+                    id="edit-transporter-reg"
+                    name="vehicle_registration_number"
+                    type="text"
+                    value={transporterForm.vehicle_registration_number || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-experience" className="block text-xs font-medium text-foreground mb-1">
+                    Experience (Years)
+                  </label>
+                  <input
+                    id="edit-transporter-experience"
+                    name="experience_years"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={transporterForm.experience_years ?? ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                  {fieldErrors.experience_years && (
+                    <p className="mt-1 text-xs text-red-600">{fieldErrors.experience_years}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-transporter-states" className="block text-xs font-medium text-foreground mb-1">
+                    Operating States
+                  </label>
+                  <input
+                    id="edit-transporter-states"
+                    name="operating_states"
+                    type="text"
+                    value={transporterForm.operating_states || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    placeholder="e.g. Maharashtra, Gujarat"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-5">
+                  <input
+                    id="edit-transporter-available"
+                    name="is_available"
+                    type="checkbox"
+                    checked={Boolean(transporterForm.is_available)}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="rounded border-border text-primary focus:ring-primary"
+                  />
+                  <label htmlFor="edit-transporter-available" className="text-xs font-medium text-foreground">
+                    Available for new dispatch requests
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="edit-transporter-bio" className="block text-xs font-medium text-foreground mb-1">
+                    Fleet Overview & Logistics Bio
+                  </label>
+                  <textarea
+                    id="edit-transporter-bio"
+                    name="bio"
+                    rows={3}
+                    value={transporterForm.bio || ""}
+                    onChange={handleTransporterChange}
+                    disabled={isSaving}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary resize-y"
+                  />
+                </div>
+              </div>
+
               <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
                 <button
                   type="button"

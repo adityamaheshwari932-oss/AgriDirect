@@ -2,15 +2,24 @@ import React, { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { notificationsApi } from "../../api/notifications";
+import { useAuth } from "../../store/authStore";
 import { NotificationDropdown } from "./NotificationDropdown";
 
 export const NotificationBell: React.FC = () => {
   const { t } = useTranslation(["notifications"]);
+  const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const canPollNotifications =
+    user == null ||
+    user.account_status === undefined ||
+    user.account_status === "active" ||
+    user.account_status === "restricted";
+
   const fetchUnreadCount = async () => {
+    if (!canPollNotifications) return;
     try {
       const res = await notificationsApi.getUnreadCount();
       setUnreadCount(res.unread_count);
@@ -20,6 +29,7 @@ export const NotificationBell: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!canPollNotifications) return;
     void fetchUnreadCount();
 
     const interval = setInterval(() => {
@@ -29,7 +39,8 @@ export const NotificationBell: React.FC = () => {
     }, 30000);
 
     return () => clearInterval(interval);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canPollNotifications]);
 
   // Click outside listener
   useEffect(() => {

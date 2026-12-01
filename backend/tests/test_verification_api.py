@@ -387,10 +387,20 @@ def test_farmer_uploads_valid_document(client: TestClient, db_session: Session, 
     assert submission["documents"][0]["id"] == doc_data["id"]
 
 
+def _valid_image_bytes(fmt: str) -> bytes:
+    """Create minimal valid 1x1 Pillow image bytes for KYC upload integration tests."""
+    import io
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1, 1), color=(34, 139, 34)).save(buf, format=fmt)
+    return buf.getvalue()
+
+
 def test_buyer_uploads_valid_document(client: TestClient, unverified_buyer: User):
     """Buyer uploads valid GSTIN certificate JPEG image."""
     headers = auth_headers(unverified_buyer)
-    fake_img = b"\xff\xd8\xff\xe0\x00\x10JFIF sample image"
+    fake_img = _valid_image_bytes("JPEG")
 
     response = client.post(
         "/api/v1/users/me/verification/documents",
@@ -735,7 +745,7 @@ def test_upload_png_and_webp_signatures(client: TestClient, unverified_farmer: U
     headers = auth_headers(unverified_farmer)
 
     # Valid PNG
-    png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    png_bytes = _valid_image_bytes("PNG")
     png_res = client.post(
         "/api/v1/users/me/verification/documents",
         data={"document_type": "government_id"},
@@ -746,7 +756,7 @@ def test_upload_png_and_webp_signatures(client: TestClient, unverified_farmer: U
     assert png_res.json()["file_mime_type"] == "image/png"
 
     # Valid WebP
-    webp_bytes = b"RIFF\x24\x00\x00\x00WEBPVP8 \x18\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00"
+    webp_bytes = _valid_image_bytes("WEBP")
     webp_res = client.post(
         "/api/v1/users/me/verification/documents",
         data={"document_type": "land_ownership"},

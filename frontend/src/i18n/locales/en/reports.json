@@ -72,5 +72,6 @@
   "official_finding": "Official Finding & Action:",
   "moderator_in_progress": "Moderator investigation in progress. Resolution notes will appear here once reviewed.",
   "filed_on": "Filed: {{date}}",
-  "last_updated_on": "Last Updated: {{date}}"
+  "last_updated_on": "Last Updated: {{date}}",
+  "load_error": "Failed to load reports."
 }

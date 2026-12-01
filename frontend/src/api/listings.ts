@@ -59,10 +59,10 @@ export class ListingsApi {
     if (params?.q) query.set("q", params.q);
     if (params?.product_name) query.set("product_name", params.product_name);
     if (params?.state || params?.location_state) {
-      query.set("state", params.state || params.location_state || "");
+      query.set("location_state", params.state || params.location_state || "");
     }
     if (params?.city || params?.location_city) {
-      query.set("city", params.city || params.location_city || "");
+      query.set("location_city", params.city || params.location_city || "");
     }
     if (params?.min_price !== undefined) query.set("min_price", String(params.min_price));
     if (params?.max_price !== undefined) query.set("max_price", String(params.max_price));

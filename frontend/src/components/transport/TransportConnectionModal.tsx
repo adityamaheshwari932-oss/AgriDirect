@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   X,
@@ -79,6 +79,39 @@ export const TransportConnectionModal: React.FC<TransportConnectionModalProps> =
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+    setIsSubmitting(false);
+    if (isOpen) {
+      setPickupState(initialPickupState);
+      setPickupDistrict(initialPickupDistrict);
+      setPickupAddress(initialPickupAddress);
+      setDeliveryState(initialDeliveryState);
+      setDeliveryDistrict(initialDeliveryDistrict);
+      setDeliveryAddress(initialDeliveryAddress);
+      setCargoDescription(
+        initialCargoDescription.length > 255
+          ? initialCargoDescription.slice(0, 255)
+          : initialCargoDescription
+      );
+      setWeightKg(initialWeightKg || "");
+      setRequiredDeliveryDate(initialDeliveryDate);
+      setNotes("");
+    }
+  }, [
+    isOpen,
+    transporter?.id,
+    initialPickupState,
+    initialPickupDistrict,
+    initialPickupAddress,
+    initialDeliveryState,
+    initialDeliveryDistrict,
+    initialDeliveryAddress,
+    initialCargoDescription,
+    initialWeightKg,
+    initialDeliveryDate,
+  ]);
 
   if (!isOpen || !transporter) return null;
 

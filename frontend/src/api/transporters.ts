@@ -11,6 +11,7 @@ import type {
   ServiceAreaCreate,
   ServiceAreaUpdate,
   TransporterDetail,
+  TransporterProfileRead,
   TransporterProfileUpdate,
   TransporterSearchParams,
   TransporterSearchResponse,
@@ -41,8 +42,8 @@ export class TransportersApi {
    */
   public async updateMyProfile(
     payload: TransporterProfileUpdate
-  ): Promise<TransporterDetail> {
-    return this.client.patch<TransporterDetail>("/transporters/me", payload);
+  ): Promise<TransporterProfileRead> {
+    return this.client.patch<TransporterProfileRead>("/transporters/me", payload);
   }
 
   /**

@@ -146,6 +146,7 @@ class ReviewService:
             ),
             reference_type=NOTIFICATION_REF_ORDER,
             reference_id=order.id,
+            commit=False,
         )
 
         self.db.commit()

@@ -63,8 +63,17 @@ from app.payments.storage import PaymentStorageService
 # Magic Byte Payloads for Security Testing
 # ===========================================================================
 
-JPEG_MAGIC = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00" + b"\x00" * 50
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00" + b"\x00" * 50
+def _make_pillow_image_bytes(fmt: str) -> bytes:
+    import io as _io
+    from PIL import Image as _Image
+
+    buf = _io.BytesIO()
+    _Image.new("RGB", (4, 4), color=(12, 120, 48)).save(buf, format=fmt)
+    return buf.getvalue()
+
+
+JPEG_MAGIC = _make_pillow_image_bytes("JPEG")
+PNG_MAGIC = _make_pillow_image_bytes("PNG")
 PDF_MAGIC = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
 
 EXE_MAGIC = b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff\x00\x00"

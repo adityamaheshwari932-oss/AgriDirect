@@ -24,6 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -149,9 +150,7 @@ class Order(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     idempotency_key: Mapped[Optional[str]] = mapped_column(
         String(128),
-        unique=True,
         nullable=True,
-        index=True,
     )
     buyer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -339,6 +338,15 @@ class Order(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         ),
         Index("idx_orders_order_number", "order_number", unique=True),
         Index("idx_orders_source_offer", "source_offer_id", unique=True),
+        Index("idx_orders_idempotency_key", "idempotency_key"),
+        Index(
+            "uq_orders_buyer_idempotency_key",
+            "buyer_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
         Index("idx_orders_buyer", "buyer_id"),
         Index("idx_orders_farmer", "farmer_id"),
         Index("idx_orders_status", "status"),

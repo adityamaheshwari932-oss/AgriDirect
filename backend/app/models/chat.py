@@ -306,7 +306,7 @@ class Message(Base, UUIDPrimaryKeyMixin):
     )
     order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("orders.id", ondelete="SET NULL", use_alter=True, name="fk_conversations_order_id"),
+        ForeignKey("orders.id", ondelete="SET NULL", use_alter=True, name="fk_messages_order_id"),
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -476,4 +476,11 @@ class ContactShareRequest(Base, UUIDPrimaryKeyMixin):
         ),
         Index("idx_contact_share_conv_status", "conversation_id", "status"),
         Index("idx_contact_share_recipient_status", "recipient_id", "status"),
+        Index(
+            "uq_contact_share_pending_conv",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
     )

@@ -8,5 +8,6 @@
   "type_order": "ஆர்டர் புதுப்பிப்பு",
   "type_offer": "சலுகை முன்மொழிவு",
   "type_verification": "சரிபார்ப்பு நிலை",
-  "type_system": "அமைப்பு அறிவிப்பு"
+  "type_system": "அமைப்பு அறிவிப்பு",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

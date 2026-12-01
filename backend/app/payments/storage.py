@@ -17,12 +17,15 @@ from pathlib import Path
 from typing import Set, Tuple
 
 from fastapi import HTTPException, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
 
 # Maximum payment proof / evidence attachment size (10 MB)
 MAX_PAYMENT_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024
 CHUNK_SIZE_BYTES: int = 64 * 1024  # 64 KB streaming chunks
+MAX_IMAGE_PIXELS: int = 25_000_000
+MAX_IMAGE_DIMENSION: int = 8000
 
 # Explicit Allowlists
 ALLOWED_EXTENSIONS: Set[str] = {".jpg", ".jpeg", ".png", ".pdf"}
@@ -30,6 +33,17 @@ ALLOWED_MIME_TYPES: Set[str] = {
     "image/jpeg",
     "image/png",
     "application/pdf",
+}
+FORMAT_MIME_BY_EXTENSION = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".pdf": "application/pdf",
+}
+PILLOW_FORMAT_BY_EXTENSION = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
 }
 
 # Dangerous / executable signatures to strictly reject
@@ -67,19 +81,26 @@ def validate_payment_file_signature(header: bytes, ext: str, content_type: str) 
                 detail="Security violation: executable file content detected and rejected",
             )
 
-    if ext in (".jpg", ".jpeg") or content_type == "image/jpeg":
+    expected_mime = FORMAT_MIME_BY_EXTENSION.get(ext)
+    if not expected_mime or expected_mime != content_type:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File extension does not match Content-Type",
+        )
+
+    if ext in (".jpg", ".jpeg"):
         if not header.startswith(b"\xff\xd8\xff"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid file signature: content does not match JPEG image format",
             )
-    elif ext == ".png" or content_type == "image/png":
+    elif ext == ".png":
         if not header.startswith(b"\x89PNG\r\n\x1a\n"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid file signature: content does not match PNG image format",
             )
-    elif ext == ".pdf" or content_type == "application/pdf":
+    elif ext == ".pdf":
         if not header.startswith(b"%PDF-"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -175,6 +196,45 @@ class PaymentStorageService:
                             detail=f"File exceeds maximum permitted size of {self.max_size_bytes // (1024 * 1024)} MB",
                         )
                     out_file.write(chunk)
+
+            if ext in PILLOW_FORMAT_BY_EXTENSION:
+                expected_pillow_fmt = PILLOW_FORMAT_BY_EXTENSION[ext]
+                prev_max_pixels = Image.MAX_IMAGE_PIXELS
+                Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+                try:
+                    with Image.open(destination_path) as img:
+                        if img.width <= 0 or img.height <= 0:
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Invalid image dimensions",
+                            )
+                        if (
+                            img.width > MAX_IMAGE_DIMENSION
+                            or img.height > MAX_IMAGE_DIMENSION
+                            or (img.width * img.height) > MAX_IMAGE_PIXELS
+                        ):
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Image resolution exceeds maximum allowed dimensions",
+                            )
+                        if img.format != expected_pillow_fmt:
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Decoded image format does not match claimed extension",
+                            )
+                        img.verify()
+                except Image.DecompressionBombError:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Image exceeds decompression bomb pixel limits",
+                    )
+                except (UnidentifiedImageError, OSError, ValueError):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Invalid or corrupted image file content",
+                    )
+                finally:
+                    Image.MAX_IMAGE_PIXELS = prev_max_pixels
         except Exception:
             if destination_path.exists():
                 destination_path.unlink()

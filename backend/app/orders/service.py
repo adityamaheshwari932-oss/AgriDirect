@@ -19,9 +19,12 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.listing import (
     STATUS_ACTIVE,
     STATUS_CLOSED,
+    STATUS_DRAFT,
+    STATUS_EXPIRED,
     STATUS_PARTIALLY_FULFILLED,
     ProduceListing,
 )
@@ -93,6 +96,13 @@ from app.orders.schemas import (
 )
 
 
+def _ensure_tz_aware(dt: datetime) -> datetime:
+    """Normalize naive datetimes as UTC for safe cross-dialect comparison."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 class OrderService:
     """Service encapsulating order operations, delivery coordination, amendments, and inventory control."""
 
@@ -116,7 +126,7 @@ class OrderService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Operation requires a verified account",
             )
-        if required_role and user.role != required_role and user.role != "admin":
+        if required_role and user.role != required_role:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Operation restricted to '{required_role}' role",
@@ -248,6 +258,8 @@ class OrderService:
             delivery_destination_address=order.delivery_destination_address,
             delivery_arranged_date=order.delivery_arranged_date,
             delivery_status=order.delivery_status,
+            transporter_id=order.transporter_id,
+            transport_status=order.transport_status or "none",
             delivery_completion_marked_by_user_id=order.delivery_completion_marked_by_user_id,
             delivery_completion_marked_at=order.delivery_completion_marked_at,
             delivery_acknowledged_by_user_id=order.delivery_acknowledged_by_user_id,
@@ -306,6 +318,8 @@ class OrderService:
                 currency="INR",
                 status=o.status,
                 delivery_status=o.delivery_status,
+                transporter_id=o.transporter_id,
+                transport_status=o.transport_status or "none",
                 delivery_arranged_date=o.delivery_arranged_date,
                 items_count=len(o.items),
                 created_at=o.created_at,
@@ -332,13 +346,58 @@ class OrderService:
                 detail=f"Order '{order_id}' not found",
             )
 
-        if current_user.role != "admin" and current_user.id not in (order.buyer_id, order.farmer_id):
+        if current_user.role != "admin" and current_user.id not in (
+            order.buyer_id,
+            order.farmer_id,
+            order.transporter_id,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Order '{order_id}' not found",
             )
 
         return self._to_detail_response(order)
+
+    def _resolve_idempotent_order(
+        self,
+        existing: Order,
+        current_user: User,
+        payload: OrderCreateRequest,
+    ) -> OrderDetailResponse:
+        """Validate buyer ownership and full payload equivalence for an idempotency key."""
+        if existing.buyer_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Idempotency key conflict for buyer order",
+            )
+        req_dest = (
+            payload.delivery_destination_address.strip()
+            if payload.delivery_destination_address
+            else None
+        ) or None
+        existing_dest = (existing.delivery_destination_address or "").strip() or None
+        req_notes = (payload.delivery_notes.strip() if payload.delivery_notes else None) or None
+        existing_notes = (existing.delivery_notes or "").strip() or None
+        if (
+            existing_dest != req_dest
+            or existing.delivery_arranged_date != payload.delivery_arranged_date
+            or existing_notes != req_notes
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Idempotency key has already been used with a different order payload",
+            )
+        if existing.items:
+            first_item = existing.items[0]
+            if (
+                first_item.listing_id != payload.listing_id
+                or Decimal(str(first_item.quantity)) != Decimal(str(payload.quantity))
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Idempotency key has already been used with a different order payload",
+                )
+        return self.get_order_detail(current_user, existing.id)
 
     def create_direct_order(
         self,
@@ -348,17 +407,25 @@ class OrderService:
         """Create a direct purchase order against an active produce listing with strict inventory deduction and idempotency."""
         self._ensure_active_verified(current_user, required_role="buyer")
 
-        # 1. Idempotency Check: if client supplied idempotency_key, return existing order safely
-        if payload.idempotency_key:
-            existing = self.repo.get_by_idempotency_key(payload.idempotency_key)
-            if existing:
-                if existing.buyer_id != current_user.id and current_user.role != "admin":
+        # 1. Normalize and validate idempotency key cleanly before any DB writes
+        normalized_key: Optional[str] = None
+        if payload.idempotency_key is not None:
+            stripped_key = payload.idempotency_key.strip()
+            if stripped_key:
+                if len(stripped_key) > 128:
                     raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Idempotency key was used by another account",
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail="idempotency_key must not exceed 128 characters",
                     )
-                # Return the existing order cleanly without duplicate deduction or error
-                return self.get_order_detail(current_user, existing.id)
+                normalized_key = stripped_key
+        payload.idempotency_key = normalized_key
+
+        if normalized_key:
+            existing = self.repo.get_by_idempotency_key(
+                normalized_key, buyer_id=current_user.id
+            )
+            if existing:
+                return self._resolve_idempotent_order(existing, current_user, payload)
 
         # 2. Acquire Tier 3 exclusive row lock on ProduceListing
         listing = self.repo.lock_listing(payload.listing_id)
@@ -368,10 +435,37 @@ class OrderService:
                 detail=f"Produce listing '{payload.listing_id}' not found",
             )
 
-        if listing.status != STATUS_ACTIVE:
+        # Re-check idempotency after lock acquisition in case a concurrent duplicate
+        # committed and consumed remaining stock while we waited for the lock.
+        if normalized_key:
+            existing = self.repo.get_by_idempotency_key(
+                normalized_key, buyer_id=current_user.id
+            )
+            if existing:
+                return self._resolve_idempotent_order(existing, current_user, payload)
+
+        if listing.status not in (STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Listing is not available for purchase (status: {listing.status})",
+            )
+
+        now_utc = datetime.now(timezone.utc)
+        if _ensure_tz_aware(listing.expires_at) <= now_utc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Listing has expired and is no longer available for purchase",
+            )
+
+        farmer = listing.farmer or self.db.query(User).filter(User.id == listing.farmer_id).first()
+        if (
+            not farmer
+            or farmer.account_status != "active"
+            or farmer.verification_status != "verified"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Listing seller account is not active and verified",
             )
 
         if listing.farmer_id == current_user.id:
@@ -387,6 +481,13 @@ class OrderService:
             )
 
         # 3. Authoritative Inventory Deduction
+        total_amount = (payload.quantity * listing.price_per_unit).quantize(Decimal("0.01"))
+        if total_amount <= Decimal("0.00"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Calculated order total must be greater than 0.00 after rounding",
+            )
+
         previous_stock = listing.available_quantity
         new_stock = previous_stock - payload.quantity
         listing.available_quantity = new_stock
@@ -395,7 +496,6 @@ class OrderService:
 
         # 4. Generate collision-free order number
         order_number = self.repo.generate_order_number()
-        total_amount = (payload.quantity * listing.price_per_unit).quantize(Decimal("0.01"))
 
         # 5. Create Order Entity
         order = Order(
@@ -459,16 +559,13 @@ class OrderService:
         except IntegrityError as exc:
             self.db.rollback()
             # If an idempotency key was supplied, check whether another concurrent transaction
-            # already committed the exact same order. If so, return the committed order safely.
-            if payload.idempotency_key:
-                existing = self.repo.get_by_idempotency_key(payload.idempotency_key)
+            # already committed an order with that key.
+            if normalized_key:
+                existing = self.repo.get_by_idempotency_key(
+                    normalized_key, buyer_id=current_user.id
+                )
                 if existing:
-                    if existing.buyer_id != current_user.id and current_user.role != "admin":
-                        raise HTTPException(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Idempotency key was used by another account",
-                        )
-                    return self.get_order_detail(current_user, existing.id)
+                    return self._resolve_idempotent_order(existing, current_user, payload)
             # Re-raise original database integrity failure if unrelated
             raise exc
 
@@ -482,7 +579,7 @@ class OrderService:
     ) -> List[OrderImageResponse]:
         """Attach quality inspection or delivery verification photographs to an order."""
         self._ensure_active_verified(current_user)
-        order = self.repo.get_by_id(order_id)
+        order = self.repo.get_by_id(order_id, for_update=True)
         if not order:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -495,11 +592,13 @@ class OrderService:
                 detail="Only order counterparties or administrators can attach order photographs",
             )
 
+        settings = get_settings()
+        max_order_images = getattr(settings, "max_order_images", 10)
         existing_images = self.repo.get_order_images(order_id)
-        if len(existing_images) + len(upload_files) > 10:
+        if len(existing_images) + len(upload_files) > max_order_images:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Maximum 10 images permitted per order. Order already has {len(existing_images)} attached.",
+                detail=f"Maximum {max_order_images} images permitted per order. Order already has {len(existing_images)} attached.",
             )
 
         storage = OrderImageStorageService()
@@ -556,7 +655,11 @@ class OrderService:
                 detail=f"Order '{order_id}' not found",
             )
 
-        if current_user.role != "admin" and current_user.id not in (order.buyer_id, order.farmer_id):
+        if current_user.role != "admin" and current_user.id not in (
+            order.buyer_id,
+            order.farmer_id,
+            order.transporter_id,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access restricted to authenticated order counterparties or administrators",
@@ -586,7 +689,11 @@ class OrderService:
                 detail=f"Order '{order_id}' not found",
             )
 
-        if current_user.role != "admin" and current_user.id not in (order.buyer_id, order.farmer_id):
+        if current_user.role != "admin" and current_user.id not in (
+            order.buyer_id,
+            order.farmer_id,
+            order.transporter_id,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access restricted to authenticated order counterparties or administrators",
@@ -604,6 +711,55 @@ class OrderService:
             )
             for img in images
         ]
+
+    def _restore_listing_inventory(
+        self,
+        *,
+        listing: ProduceListing,
+        requested_release: Decimal,
+        order_id: uuid.UUID,
+        change_type: str,
+        recorded_by_user_id: uuid.UUID,
+        notes: str,
+        now_utc: datetime,
+        amendment_id: Optional[uuid.UUID] = None,
+    ) -> Decimal:
+        """Clamp and restore listing inventory without reviving deleted, expired, or draft listings."""
+        if requested_release <= Decimal("0.000"):
+            return Decimal("0.000")
+
+        max_restorable = max(
+            Decimal("0.000"),
+            listing.initial_quantity - listing.available_quantity,
+        )
+        restore_qty = min(requested_release, max_restorable)
+        if restore_qty <= Decimal("0.000"):
+            return Decimal("0.000")
+
+        listing.available_quantity += restore_qty
+        is_listing_alive = (
+            not listing.is_deleted
+            and _ensure_tz_aware(listing.expires_at) > now_utc
+            and listing.status not in (STATUS_DRAFT, STATUS_EXPIRED)
+        )
+        if is_listing_alive:
+            if listing.available_quantity >= listing.initial_quantity:
+                listing.status = STATUS_ACTIVE
+            elif listing.available_quantity > 0 and listing.status == STATUS_CLOSED:
+                listing.status = STATUS_PARTIALLY_FULFILLED
+
+        self.db.add(
+            InventoryAdjustment(
+                listing_id=listing.id,
+                order_id=order_id,
+                amendment_id=amendment_id,
+                change_type=change_type,
+                quantity_delta=restore_qty,
+                recorded_by_user_id=recorded_by_user_id,
+                notes=notes,
+            )
+        )
+        return restore_qty
 
     def confirm_order(self, current_user: User, order_id: uuid.UUID) -> OrderDetailResponse:
         """Confirm order by the seller (farmer) exclusively."""
@@ -711,6 +867,7 @@ class OrderService:
         approvals_by_item = {a.order_item_id: a for a in approvals}
 
         # 5. Inventory Restitution via Historical Ledger
+        now_utc = datetime.now(timezone.utc)
         for lid in set(listing_ids):
             listing = listings_map.get(lid)
             if not listing:
@@ -718,23 +875,15 @@ class OrderService:
 
             net_order_impact = self.repo.get_order_inventory_net_impact(order.id, listing.id)
             outstanding_net_deduction = max(Decimal("0.000"), -net_order_impact)
-
             if outstanding_net_deduction > Decimal("0.000"):
-                listing.available_quantity += outstanding_net_deduction
-                if listing.available_quantity >= listing.initial_quantity:
-                    listing.status = STATUS_ACTIVE
-                elif listing.available_quantity > 0 and listing.status == STATUS_CLOSED:
-                    listing.status = STATUS_PARTIALLY_FULFILLED
-
-                self.db.add(
-                    InventoryAdjustment(
-                        listing_id=listing.id,
-                        order_id=order.id,
-                        change_type=CHANGE_TYPE_ORDER_CANCELLATION_RELEASE,
-                        quantity_delta=outstanding_net_deduction,
-                        recorded_by_user_id=current_user.id,
-                        notes=f"Order cancellation release for order {order.order_number}",
-                    )
+                self._restore_listing_inventory(
+                    listing=listing,
+                    requested_release=outstanding_net_deduction,
+                    order_id=order.id,
+                    change_type=CHANGE_TYPE_ORDER_CANCELLATION_RELEASE,
+                    recorded_by_user_id=current_user.id,
+                    notes=f"Order cancellation release for order {order.order_number}",
+                    now_utc=now_utc,
                 )
 
         # 6. Cumulative Prior Demand Restorations Analysis
@@ -1121,20 +1270,15 @@ class OrderService:
                 # Quantity Decrease
                 release_qty = -delta
                 if listing:
-                    listing.available_quantity += release_qty
-                    if listing.status == STATUS_CLOSED and listing.available_quantity > 0:
-                        listing.status = STATUS_PARTIALLY_FULFILLED
-
-                    self.db.add(
-                        InventoryAdjustment(
-                            listing_id=listing.id,
-                            order_id=order.id,
-                            amendment_id=amendment.id,
-                            change_type=CHANGE_TYPE_AMENDMENT_DELTA,
-                            quantity_delta=release_qty,
-                            recorded_by_user_id=current_user.id,
-                            notes=f"Amendment {amendment.id} quantity decrease release",
-                        )
+                    self._restore_listing_inventory(
+                        listing=listing,
+                        requested_release=release_qty,
+                        order_id=order.id,
+                        amendment_id=amendment.id,
+                        change_type=CHANGE_TYPE_AMENDMENT_DELTA,
+                        recorded_by_user_id=current_user.id,
+                        notes=f"Amendment {amendment.id} quantity decrease release",
+                        now_utc=now_utc,
                     )
 
                 actual_restored = Decimal("0.000")
@@ -1332,6 +1476,11 @@ class OrderService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Cannot arrange delivery for order in '{order.status}' status",
             )
+        if order.delivery_status in (DELIVERY_STATUS_COMPLETION_MARKED, DELIVERY_STATUS_COMPLETED):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot modify delivery arrangements when delivery status is '{order.delivery_status}'",
+            )
 
         now_utc = datetime.now(timezone.utc)
         order.delivery_method = payload.delivery_method
@@ -1439,6 +1588,30 @@ class OrderService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="The party who marked delivery completion cannot acknowledge their own completion",
+            )
+
+        if order.status == ORDER_STATUS_CANCELLED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot acknowledge delivery for a cancelled order",
+            )
+        if order.status == ORDER_STATUS_DISPUTED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot acknowledge delivery while order is disputed; resolve the dispute first",
+            )
+        if order.status == ORDER_STATUS_COMPLETED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Delivery has already been completed for this order",
+            )
+        if order.status != ORDER_STATUS_DELIVERY_ARRANGED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot acknowledge delivery for order in '{order.status}' status; "
+                    "order must be in 'delivery_arranged' status"
+                ),
             )
 
         if order.delivery_status != DELIVERY_STATUS_COMPLETION_MARKED:

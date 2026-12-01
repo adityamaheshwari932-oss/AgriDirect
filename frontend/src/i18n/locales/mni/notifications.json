@@ -4,9 +4,10 @@
   "unread_count_other": "{{count}}ꯇꯤ ꯑꯄꯊꯤꯇ ꯅꯣꯇꯤꯐꯤꯀꯦꯁꯟ",
   "mark_all_read": "ꯁꯕ ꯄꯊꯤꯇ ꯍꯤꯁꯦꯕꯦ ꯆꯤꯍ꯭ꯅꯤꯇ ꯀꯔꯨꯅ",
   "empty_title": "ꯀꯣꯅꯣ ꯅꯣꯇꯤꯐꯤꯀꯦꯁꯟ ꯅꯦꯏ",
-  "empty_desc": "ꯑꯥꯄꯅꯤ ꯁꯃ꯭ꯄꯨꯔ꯭ꯅ ꯑꯥꯄ-ꯇꯨ-ꯗꯦꯇ! ꯕꯥꯅꯤꯖ꯭ꯌꯦꯔ ꯁꯇꯔ꯭ꯀꯇꯥ ꯑꯦꯈꯥꯅꯦ ꯄ꯭ꯔꯗꯔ꯭ꯁꯤꯇ ꯍꯕꯦ।",
+  "empty_desc": "You are completely caught up! Trade alerts and platform updates will appear here.",
   "type_order": "ꯑꯣꯔꯗꯔ ꯑꯥꯄꯗꯦꯇ",
   "type_offer": "ꯄ꯭ꯔꯁ꯭ꯇꯥꯕ ꯅꯣꯇꯤꯐꯤꯀꯦꯁꯟ",
   "type_verification": "ꯆꯦꯛ ꯇꯧꯕ ꯑꯕꯁ꯭ꯊꯥ",
-  "type_system": "ꯁꯤꯁ꯭ꯇꯦꯃ ꯒꯚꯔ꯭ꯅꯦꯅ꯭ꯁ"
+  "type_system": "ꯁꯤꯁ꯭ꯇꯦꯃ ꯒꯚꯔ꯭ꯅꯦꯅ꯭ꯁ",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

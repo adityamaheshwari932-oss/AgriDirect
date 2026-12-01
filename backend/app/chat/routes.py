@@ -32,7 +32,7 @@ from app.chat.schemas import (
 )
 from app.chat.service import ChatService
 from app.db.session import get_db
-from app.dependencies import get_current_active_user
+from app.dependencies import require_verified_user
 from app.models.user import User
 
 router = APIRouter(tags=["chat"])
@@ -51,7 +51,7 @@ router = APIRouter(tags=["chat"])
 def create_conversation(
     payload: ConversationCreate,
     response: Response,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ConversationDetailResponse:
     """Create or retrieve a direct conversation thread."""
@@ -83,7 +83,7 @@ def list_conversations(
     order_id: Optional[uuid.UUID] = Query(None, description="Filter by linked order UUID"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ConversationListResponse:
     """List authenticated user's conversations with unread counts."""
@@ -111,7 +111,7 @@ def list_conversations(
 )
 def get_conversation(
     conversation_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ConversationDetailResponse:
     """Retrieve individual conversation details."""
@@ -134,7 +134,7 @@ def get_conversation(
 def send_message(
     conversation_id: uuid.UUID,
     payload: MessageCreate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     """Send text message within thread."""
@@ -160,7 +160,7 @@ def get_message_history(
     before_id: Optional[uuid.UUID] = Query(None, description="Cursor for older messages"),
     after_id: Optional[uuid.UUID] = Query(None, description="Cursor for newer messages"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> List[MessageResponse]:
     """Retrieve message history."""
@@ -191,7 +191,7 @@ def upload_attachment(
     conversation_id: uuid.UUID,
     message_id: uuid.UUID,
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> MessageAttachmentResponse:
     """Upload attachment for an existing message."""
@@ -217,7 +217,7 @@ def send_message_with_attachment(
     content: str = Form(...),
     order_id: Optional[uuid.UUID] = Form(None),
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     """Send message and attachment together."""
@@ -239,7 +239,7 @@ def send_message_with_attachment(
 )
 def download_attachment(
     attachment_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> FileResponse:
     """Safely stream stored attachment."""
@@ -264,7 +264,7 @@ def download_attachment(
 )
 def mark_conversation_read(
     conversation_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ReadStatusResponse:
     """Mark unread messages as read."""
@@ -284,7 +284,7 @@ def mark_conversation_read(
 )
 def get_unread_count(
     conversation_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> UnreadCountResponse:
     """Get unread message count."""
@@ -310,7 +310,7 @@ def get_unread_count(
 def request_contact_sharing(
     conversation_id: uuid.UUID,
     payload: ContactShareRequestCreate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ContactShareRequestResponse:
     """Initiate contact sharing consent request."""
@@ -331,7 +331,7 @@ def request_contact_sharing(
 )
 def list_contact_requests(
     conversation_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> List[ContactShareRequestResponse]:
     """List contact requests for conversation."""
@@ -355,7 +355,7 @@ def list_contact_requests(
 )
 def approve_contact_sharing(
     request_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ContactShareRequestResponse:
     """Approve contact sharing request."""
@@ -372,7 +372,7 @@ def approve_contact_sharing(
 )
 def reject_contact_sharing(
     request_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ContactShareRequestResponse:
     """Reject contact sharing request."""
@@ -389,7 +389,7 @@ def reject_contact_sharing(
 )
 def get_contact_details(
     conversation_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ) -> ContactDetailsResponse:
     """Retrieve consented contact details."""

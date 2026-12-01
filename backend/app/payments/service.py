@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.admin import AdminAuditLog
 from app.models.notification import Notification
 from app.models.order import (
@@ -163,9 +164,16 @@ class PaymentService:
                 ),
             )
 
-        # Handle optional proof upload
+        # Handle optional proof upload with per-order proof count cap under Order lock
         proof_file_uri: Optional[str] = None
         if proof_file is not None and proof_file.filename:
+            settings = get_settings()
+            max_proofs = getattr(settings, "max_payment_proofs_per_order", 20)
+            if self.repo.count_proofs_for_order(order.id) >= max_proofs:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Maximum payment proof limit ({max_proofs}) reached for this order",
+                )
             proof_file_uri, _, _ = self.storage.save_proof(proof_file)
 
         try:
@@ -377,6 +385,15 @@ class PaymentService:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="An active complaint is already under review for this payment record",
+            )
+
+        # Enforce cumulative complaint / evidence upload limit under Order -> PaymentRecord locks
+        settings = get_settings()
+        max_complaints = getattr(settings, "max_payment_complaints_per_payment", 5)
+        if self.repo.count_complaints_for_payment(payment.id) >= max_complaints:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Maximum complaint limit ({max_complaints}) reached for this payment record",
             )
 
         evidence_file_uri: Optional[str] = None

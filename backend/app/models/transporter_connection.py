@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -160,4 +161,42 @@ class TransportConnectionRequest(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Index("idx_transport_req_requester_status", "requester_id", "status"),
         Index("idx_transport_req_order", "order_id"),
         Index("idx_transport_req_offer", "offer_id"),
+        Index(
+            "uq_transport_req_order_transporter_active",
+            "order_id",
+            "transporter_id",
+            unique=True,
+            postgresql_where=text("order_id IS NOT NULL AND status IN ('pending', 'transporter_accepted', 'accepted')"),
+            sqlite_where=text("order_id IS NOT NULL AND status IN ('pending', 'transporter_accepted', 'accepted')"),
+        ),
+        Index(
+            "uq_transport_req_offer_transporter_active",
+            "offer_id",
+            "transporter_id",
+            unique=True,
+            postgresql_where=text("offer_id IS NOT NULL AND status IN ('pending', 'transporter_accepted', 'accepted', 'counterparty_approved', 'approved')"),
+            sqlite_where=text("offer_id IS NOT NULL AND status IN ('pending', 'transporter_accepted', 'accepted', 'counterparty_approved', 'approved')"),
+        ),
+        Index(
+            "uq_transport_req_offer_single_approved",
+            "offer_id",
+            unique=True,
+            postgresql_where=text("offer_id IS NOT NULL AND status IN ('counterparty_approved', 'approved')"),
+            sqlite_where=text("offer_id IS NOT NULL AND status IN ('counterparty_approved', 'approved')"),
+        ),
+        Index(
+            "uq_transport_req_order_single_approved",
+            "order_id",
+            unique=True,
+            postgresql_where=text("order_id IS NOT NULL AND status IN ('counterparty_approved', 'approved')"),
+            sqlite_where=text("order_id IS NOT NULL AND status IN ('counterparty_approved', 'approved')"),
+        ),
+        Index(
+            "uq_transport_req_standalone_active",
+            "requester_id",
+            "transporter_id",
+            unique=True,
+            postgresql_where=text("order_id IS NULL AND offer_id IS NULL AND status IN ('pending', 'transporter_accepted', 'accepted')"),
+            sqlite_where=text("order_id IS NULL AND offer_id IS NULL AND status IN ('pending', 'transporter_accepted', 'accepted')"),
+        ),
     )

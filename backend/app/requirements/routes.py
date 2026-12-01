@@ -54,13 +54,16 @@ def get_optional_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
     db: Session = Depends(get_db),
 ) -> Optional[User]:
-    """Extract authenticated user if Bearer token is provided, or return None."""
+    """Extract active authenticated user if Bearer token is provided, or return None."""
     if not credentials:
         return None
     try:
-        return get_current_user(credentials=credentials, db=db)
+        user = get_current_user(credentials=credentials, db=db)
     except HTTPException:
         return None
+    if user.account_status != "active":
+        return None
+    return user
 
 
 # ---------------------------------------------------------------------------

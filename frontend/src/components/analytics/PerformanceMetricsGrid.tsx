@@ -6,7 +6,7 @@ import {
   Star,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "../../utils/formatters";
+import { formatCurrency } from "../../utils/formatters";
 import type { FarmerPerformanceResponse, BuyerPerformanceResponse } from "../../types/analytics";
 
 interface PerformanceMetricsGridProps {
@@ -42,7 +42,7 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
             </span>
             <span>•</span>
             <span>
-              {order_outcomes.active_in_progress} {t("common:status.active", "active")}
+              {order_outcomes.in_progress} {t("common:status.active", "active")}
             </span>
           </div>
         </div>
@@ -56,7 +56,7 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
           <div className="text-2xl font-bold text-foreground">
             {order_outcomes.concluded_completion_rate !== null &&
               order_outcomes.concluded_completion_rate !== undefined
-              ? `${Math.round(order_outcomes.concluded_completion_rate * 100)}%`
+              ? `${Math.round(order_outcomes.concluded_completion_rate)}%`
               : t("common:not_available", "N/A")}
           </div>
           <div className="text-[11px] text-muted-foreground">
@@ -77,12 +77,12 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
             <DollarSign className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-bold text-foreground">
-            ₹{formatNumber(payment_settlement.total_amount_recorded || 0, {
+            {formatCurrency(payment_settlement.total_amount_recorded || 0, {
               maximumFractionDigits: 2,
             })}
           </div>
           <div className="text-[11px] text-emerald-600 font-medium">
-            ₹{formatNumber(payment_settlement.acknowledged_amount || 0, {
+            {formatCurrency(payment_settlement.acknowledged_amount || 0, {
               maximumFractionDigits: 2,
             })}{" "}
             {t("payments:acknowledged", "acknowledged")}
@@ -124,14 +124,14 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
               <span className="text-muted-foreground">
                 {t("analytics:active_in_progress", "Active in Progress")}
               </span>
-              <span className="font-semibold text-foreground">{order_outcomes.active_in_progress}</span>
+              <span className="font-semibold text-foreground">{order_outcomes.in_progress}</span>
             </div>
             <div className="flex justify-between items-center py-1.5 border-b border-border/50">
               <span className="text-muted-foreground">
                 {t("analytics:pending_confirmation", "Pending Confirmation")}
               </span>
               <span className="font-semibold text-foreground">
-                {order_outcomes.pending_farmer_confirmation}
+                {order_outcomes.pending_confirmation}
               </span>
             </div>
             <div className="flex justify-between items-center py-1.5 border-b border-border/50">
@@ -144,7 +144,7 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
               <span className="text-muted-foreground">
                 {t("analytics:disputed_orders", "Disputed Orders")}
               </span>
-              <span className="font-semibold text-destructive">{order_outcomes.disputed}</span>
+              <span className="font-semibold text-destructive">{order_outcomes.currently_disputed}</span>
             </div>
           </div>
         </div>
@@ -180,7 +180,7 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
                     {t("analytics:total_realized_revenue", "Total Realized Revenue")}
                   </span>
                   <span className="font-semibold text-foreground">
-                    ₹{formatNumber(farmerPerf.total_realized_revenue || 0, {
+                    {formatCurrency(farmerPerf.total_realized_revenue || 0, {
                       maximumFractionDigits: 2,
                     })}
                   </span>
@@ -222,7 +222,7 @@ export const PerformanceMetricsGrid: React.FC<PerformanceMetricsGridProps> = ({
                     {t("analytics:total_expenditure", "Total Procurement Expenditure")}
                   </span>
                   <span className="font-semibold text-foreground">
-                    ₹{formatNumber(buyerPerf.total_realized_expenditure || 0, {
+                    {formatCurrency(buyerPerf.total_realized_expenditure || 0, {
                       maximumFractionDigits: 2,
                     })}
                   </span>

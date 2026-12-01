@@ -302,17 +302,25 @@ class ConcludedDemandAudit(BaseModel):
         default=None,
         description="Produce measurement unit for audited demand fulfillment.",
     )
-    audited_approved_fulfillment_quantity: Decimal = Field(
-        default=Decimal("0.000"),
-        description="Permanently retained volume from approved requirement fulfillment records.",
+    audited_approved_fulfillment_quantity: Optional[Decimal] = Field(
+        default=None,
+        description="Permanently retained volume from approved requirement fulfillment records; None if suppressed.",
     )
-    approved_fulfillments_count: int = Field(
-        default=0,
-        description="Number of distinct approved fulfillment approval records.",
+    approved_fulfillments_count: Optional[int] = Field(
+        default=None,
+        description="Number of distinct approved fulfillment approval records; None if suppressed.",
     )
-    closed_residual_unfulfilled_quantity: Decimal = Field(
-        default=Decimal("0.000"),
-        description="Residual forfeited quantity from requirements that reached closed/expired status.",
+    closed_residual_unfulfilled_quantity: Optional[Decimal] = Field(
+        default=None,
+        description="Residual forfeited quantity from requirements that reached closed/expired status; None if suppressed.",
+    )
+    is_suppressed: bool = Field(
+        default=False,
+        description="True if concluded demand metrics were suppressed due to low diversity or buyer dominance.",
+    )
+    distinct_buyers_band: Optional[str] = Field(
+        default=None,
+        description="Coarse count band of distinct buyers contributing to concluded demand.",
     )
     includes_soft_deleted_requirements: bool = Field(
         default=True,

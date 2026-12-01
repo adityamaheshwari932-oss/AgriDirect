@@ -8,5 +8,6 @@
   "type_order": "आर्डर अपडेट",
   "type_offer": "पेशकश सूचना",
   "type_verification": "पुष्टि स्थिति",
-  "type_system": "सिस्टम गवर्नेंस"
+  "type_system": "सिस्टम गवर्नेंस",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

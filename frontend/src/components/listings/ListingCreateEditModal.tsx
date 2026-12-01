@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { listingsApi } from "../../api/listings";
 import { ApiError } from "../../api/errors";
+import { AuthImage } from "../ui/AuthMedia";
 import type {
   ListingCreatePayload,
   ListingImage,
@@ -690,7 +691,7 @@ export const ListingCreateEditModal: React.FC<ListingCreateEditModalProps> = ({
                       key={img.id}
                       className="relative rounded-lg border border-border overflow-hidden bg-background aspect-square group flex flex-col justify-between"
                     >
-                      <img
+                      <AuthImage
                         src={img.image_url || listingsApi.getImageUrl(listingToEdit!.id, img.id)}
                         alt="Produce Lot"
                         className="w-full h-full object-cover"

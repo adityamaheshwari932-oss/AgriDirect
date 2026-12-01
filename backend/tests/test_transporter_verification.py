@@ -242,8 +242,12 @@ def sample_pdf_content() -> bytes:
 
 
 def sample_jpeg_content() -> bytes:
-    """Generate dummy valid JPEG content matching \xff\xd8\xff magic bytes."""
-    return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb\x00C\x00\xff\xd9"
+    """Generate valid 1x1 JPEG bytes that pass signature and Pillow content validation."""
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1, 1), color=(0, 128, 0)).save(buf, format="JPEG")
+    return buf.getvalue()
 
 
 # ===========================================================================

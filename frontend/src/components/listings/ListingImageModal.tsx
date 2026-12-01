@@ -14,6 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { listingsApi } from "../../api/listings";
 import { ApiError } from "../../api/errors";
+import { AuthImage } from "../ui/AuthMedia";
 import type { ListingImage, ProduceListingDetail } from "../../types/listings";
 
 interface ListingImageModalProps {
@@ -314,13 +315,10 @@ export const ListingImageModal: React.FC<ListingImageModalProps> = ({
                     }`}
                   >
                     <div className="aspect-video w-full rounded-lg overflow-hidden bg-black/5 flex items-center justify-center relative">
-                      <img
+                      <AuthImage
                         src={img.image_url || listingsApi.getImageUrl(listing.id, img.id)}
                         alt={t("dashboard:produce_photo_alt", "Produce lot photo {{n}}", { n: idx + 1 })}
                         className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = "none";
-                        }}
                       />
                       {img.is_primary && (
                         <span className="absolute top-2 start-2 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[10px] font-bold tracking-wider uppercase shadow-xs flex items-center gap-1">

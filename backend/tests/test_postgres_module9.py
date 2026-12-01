@@ -20,6 +20,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from tests.pg_test_utils import cleanup_pg_test_tables, ensure_pg_test_schema_at_head
+
 from app.analytics.dependencies import get_read_only_db
 from app.db.session import get_db, init_db
 from app.dependencies import create_access_token
@@ -353,49 +355,53 @@ def test_postgres_market_summary_aggregations(client: TestClient, pg_session: Se
 
 
 def test_postgres_demand_summary_permanent_fulfillment(client: TestClient, pg_session: Session):
-    """Verify permanent fulfillment preservation on PostgreSQL across soft-deleted requirements."""
+    """Verify permanent fulfillment retention on PostgreSQL across soft-deleted requirements with k >= 3 balanced buyers."""
     farmer = seed_farmer(pg_session)
-    buyer = seed_buyer(pg_session)
+    buyers = [seed_buyer(pg_session) for _ in range(3)]
 
-    req = BuyerRequirement(
-        buyer_id=buyer.id,
-        product_name="Alphonso Mango",
-        title="Grade A Alphonso Mangoes",
-        required_quantity=Decimal("1000.000"),
-        remaining_quantity=Decimal("400.000"),
-        unit="quintal",
-        destination_state="Maharashtra",
-        destination_city="Mumbai",
-        required_by_date=date.today() + timedelta(days=20),
-        status=REQUIREMENT_STATUS_ACTIVE,
-        is_deleted=True,
-        deleted_at=datetime.now(timezone.utc),
-    )
-    pg_session.add(req)
-    pg_session.flush()
+    for buyer in buyers:
+        req = BuyerRequirement(
+            buyer_id=buyer.id,
+            product_name="Alphonso Mango",
+            title="Grade A Alphonso Mangoes",
+            required_quantity=Decimal("200.000"),
+            remaining_quantity=Decimal("0.000"),
+            unit="quintal",
+            destination_state="Maharashtra",
+            destination_city="Mumbai",
+            required_by_date=date.today() + timedelta(days=20),
+            status=REQUIREMENT_STATUS_ACTIVE,
+            is_deleted=True,
+            deleted_at=datetime.now(timezone.utc),
+        )
+        pg_session.add(req)
+        pg_session.flush()
 
-    order = seed_completed_order(
-        pg_session, farmer, buyer,
-        product_name="Alphonso Mango",
-        quantity=Decimal("600.000"),
-        unit="quintal",
-        price=Decimal("5000.00"),
-    )
-    order_item = order.items[0]
-    order_item.buyer_requirement_id = req.id
-    pg_session.flush()
+        order = seed_completed_order(
+            pg_session,
+            farmer,
+            buyer,
+            product_name="Alphonso Mango",
+            quantity=Decimal("200.000"),
+            unit="quintal",
+            price=Decimal("5000.00"),
+        )
+        order_item = order.items[0]
+        order_item.buyer_requirement_id = req.id
+        pg_session.flush()
 
-    appr = RequirementFulfillmentApproval(
-        requirement_id=req.id,
-        order_id=order.id,
-        order_item_id=order_item.id,
-        proposed_quantity=Decimal("600.000"),
-        approved_quantity=Decimal("600.000"),
-        status=APPROVAL_STATUS_APPROVED,
-        reviewed_by_user_id=buyer.id,
-        reviewed_at=datetime.now(timezone.utc),
-    )
-    pg_session.add(appr)
+        appr = RequirementFulfillmentApproval(
+            requirement_id=req.id,
+            order_id=order.id,
+            order_item_id=order_item.id,
+            proposed_quantity=Decimal("200.000"),
+            approved_quantity=Decimal("200.000"),
+            status=APPROVAL_STATUS_APPROVED,
+            reviewed_by_user_id=buyer.id,
+            reviewed_at=datetime.now(timezone.utc),
+        )
+        pg_session.add(appr)
+
     pg_session.commit()
 
     res = client.get("/api/v1/analytics/demand-summary?product_name=Alphonso Mango")
@@ -403,8 +409,74 @@ def test_postgres_demand_summary_permanent_fulfillment(client: TestClient, pg_se
     data = res.json()
 
     concluded = data["concluded_demand_audit"]
+    assert concluded["is_suppressed"] is False
     assert Decimal(str(concluded["audited_approved_fulfillment_quantity"])) == Decimal("600.000")
-    assert concluded["approved_fulfillments_count"] == 1
+    assert concluded["approved_fulfillments_count"] == 3
+    assert concluded["includes_soft_deleted_requirements"] is True
+
+
+def test_postgres_demand_summary_suppresses_fewer_than_three_buyers(
+    client: TestClient, pg_session: Session
+):
+    """Verify SEC-007 k-anonymity suppression when fewer than three distinct buyers contribute."""
+    farmer = seed_farmer(pg_session)
+    buyers = [seed_buyer(pg_session) for _ in range(2)]
+
+    for buyer in buyers:
+        req = BuyerRequirement(
+            buyer_id=buyer.id,
+            product_name="Alphonso Mango",
+            title="Grade A Alphonso Mangoes",
+            required_quantity=Decimal("300.000"),
+            remaining_quantity=Decimal("0.000"),
+            unit="quintal",
+            destination_state="Maharashtra",
+            destination_city="Mumbai",
+            required_by_date=date.today() + timedelta(days=20),
+            status=REQUIREMENT_STATUS_ACTIVE,
+            is_deleted=True,
+            deleted_at=datetime.now(timezone.utc),
+        )
+        pg_session.add(req)
+        pg_session.flush()
+
+        order = seed_completed_order(
+            pg_session,
+            farmer,
+            buyer,
+            product_name="Alphonso Mango",
+            quantity=Decimal("300.000"),
+            unit="quintal",
+            price=Decimal("5000.00"),
+        )
+        order_item = order.items[0]
+        order_item.buyer_requirement_id = req.id
+        pg_session.flush()
+
+        appr = RequirementFulfillmentApproval(
+            requirement_id=req.id,
+            order_id=order.id,
+            order_item_id=order_item.id,
+            proposed_quantity=Decimal("300.000"),
+            approved_quantity=Decimal("300.000"),
+            status=APPROVAL_STATUS_APPROVED,
+            reviewed_by_user_id=buyer.id,
+            reviewed_at=datetime.now(timezone.utc),
+        )
+        pg_session.add(appr)
+
+    pg_session.commit()
+
+    res = client.get("/api/v1/analytics/demand-summary?product_name=Alphonso Mango")
+    assert res.status_code == 200
+    data = res.json()
+
+    concluded = data["concluded_demand_audit"]
+    assert concluded["is_suppressed"] is True
+    assert concluded["audited_approved_fulfillment_quantity"] is None
+    assert concluded["approved_fulfillments_count"] is None
+    assert concluded["closed_residual_unfulfilled_quantity"] is None
+    assert concluded["distinct_buyers_band"] == "1–2"
     assert concluded["includes_soft_deleted_requirements"] is True
 
 

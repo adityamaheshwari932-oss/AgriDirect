@@ -128,6 +128,8 @@ class OrderDetailResponse(BaseModel):
     delivery_destination_address: Optional[str] = None
     delivery_arranged_date: Optional[date] = None
     delivery_status: str
+    transporter_id: Optional[uuid.UUID] = None
+    transport_status: str = "none"
     delivery_completion_marked_by_user_id: Optional[uuid.UUID] = None
     delivery_completion_marked_at: Optional[datetime] = None
     delivery_acknowledged_by_user_id: Optional[uuid.UUID] = None
@@ -163,6 +165,8 @@ class OrderListItemResponse(BaseModel):
     currency: str = "INR"
     status: str
     delivery_status: str
+    transporter_id: Optional[uuid.UUID] = None
+    transport_status: str = "none"
     delivery_arranged_date: Optional[date] = None
     items_count: int
     created_at: datetime
@@ -190,6 +194,15 @@ class OrderCreateRequest(BaseOrderSchema):
     delivery_arranged_date: Optional[date] = Field(default=None, description="Proposed delivery date")
     delivery_notes: Optional[str] = Field(default=None, max_length=1000, description="Buyer special handling instructions or dispatch requirements")
     idempotency_key: Optional[str] = Field(default=None, max_length=128, description="Client idempotency token preventing duplicate submissions")
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def normalize_idempotency_key(cls, value: Optional[str]) -> Optional[str]:
+        """Trim and coerce blank/whitespace idempotency keys to None."""
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
 
 
 # ---------------------------------------------------------------------------

@@ -93,6 +93,8 @@ export interface OrderListItem {
   currency: string;
   status: OrderStatus;
   delivery_status: DeliveryStatus;
+  transporter_id?: string | null;
+  transport_status?: string;
   delivery_arranged_date?: string | null;
   items_count: number;
   created_at: string;
@@ -130,6 +132,8 @@ export interface OrderDetail {
   delivery_destination_address?: string | null;
   delivery_arranged_date?: string | null;
   delivery_status: DeliveryStatus;
+  transporter_id?: string | null;
+  transport_status?: string;
   delivery_completion_marked_by_user_id?: string | null;
   delivery_completion_marked_at?: string | null;
   delivery_acknowledged_by_user_id?: string | null;

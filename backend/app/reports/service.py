@@ -255,18 +255,18 @@ class ReportService:
                 ),
             )
 
-        report = self.repo.get_by_id(report_id)
+        report = self.repo.get_by_id(report_id, for_update=True)
         if report is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Report '{report_id}' not found",
             )
 
-        # State transition validation: Terminal reports cannot be set back to open
-        if report.status in (REPORT_STATUS_ACTION_TAKEN, REPORT_STATUS_DISMISSED) and moderate_in.status == REPORT_STATUS_OPEN:
+        # Terminal moderation statuses (action_taken / dismissed) cannot be reopened or flipped
+        if report.status in (REPORT_STATUS_ACTION_TAKEN, REPORT_STATUS_DISMISSED):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Report is in terminal status '{report.status}' and cannot be reopened to 'open'",
+                detail=f"Report is in terminal status '{report.status}' and cannot be modified",
             )
 
         # Update report entity
@@ -296,6 +296,7 @@ class ReportService:
                 f"Your report regarding '{report.category}' has been reviewed by an administrator. "
                 f"Status: {moderate_in.status}."
             ),
+            commit=False,
         )
 
         self.db.commit()

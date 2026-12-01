@@ -1,6 +1,7 @@
+import re
 from logging.config import fileConfig
 
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, event, pool
 
 from alembic import context
 from app.core.config import get_settings
@@ -54,6 +55,32 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _rewrite_sqlite_ddl(
+    conn, cursor, statement, parameters, context_exec, executemany
+):
+    """Translate PostgreSQL server_default expressions cleanly for SQLite Alembic runs."""
+    rewritten = statement
+    rewritten = re.sub(
+        r"\s+DEFAULT\s+\(?\s*gen_random_uuid\(\)\s*\)?",
+        "",
+        rewritten,
+        flags=re.IGNORECASE,
+    )
+    rewritten = re.sub(
+        r"DEFAULT\s+\(?\s*timezone\('utc',\s*now\(\)\)\s*\)?",
+        "DEFAULT CURRENT_TIMESTAMP",
+        rewritten,
+        flags=re.IGNORECASE,
+    )
+    rewritten = re.sub(
+        r"DEFAULT\s+\(?\s*now\(\)\s*\)?",
+        "DEFAULT CURRENT_TIMESTAMP",
+        rewritten,
+        flags=re.IGNORECASE,
+    )
+    return rewritten, parameters
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
@@ -64,18 +91,42 @@ def run_migrations_online() -> None:
     connectable = config.attributes.get("connection", None)
 
     if connectable is not None:
-        context.configure(
-            connection=connectable,
-            target_metadata=target_metadata,
-        )
-        # When an external connection is provided, the caller owns the transaction.
-        context.run_migrations()
+        listener_attached = False
+        if connectable.dialect.name == "sqlite":
+            event.listen(
+                connectable.engine,
+                "before_cursor_execute",
+                _rewrite_sqlite_ddl,
+                retval=True,
+            )
+            listener_attached = True
+        try:
+            context.configure(
+                connection=connectable,
+                target_metadata=target_metadata,
+            )
+            # When an external connection is provided, the caller owns the transaction.
+            context.run_migrations()
+        finally:
+            if listener_attached:
+                event.remove(
+                    connectable.engine,
+                    "before_cursor_execute",
+                    _rewrite_sqlite_ddl,
+                )
     else:
         url = config.get_main_option("sqlalchemy.url")
         engine = create_engine(
             url,
             poolclass=pool.NullPool,
         )
+        if engine.dialect.name == "sqlite":
+            event.listen(
+                engine,
+                "before_cursor_execute",
+                _rewrite_sqlite_ddl,
+                retval=True,
+            )
         try:
             with engine.connect() as connection:
                 context.configure(

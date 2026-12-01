@@ -25,10 +25,12 @@ variable name in ALL_CAPS:
 For an example of all required variables, see ``backend/.env.example``.
 """
 
+import json
 from functools import lru_cache
 from typing import ClassVar
+from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -139,6 +141,30 @@ class Settings(BaseSettings):
     max_upload_size_bytes: int = 10 * 1024 * 1024  # 10 MB
     """Maximum permitted file upload size in bytes (default 10 MB)."""
 
+    max_verification_documents_per_submission: int = 10
+    """Maximum permitted verification documents per submission (default 10)."""
+
+    max_verification_documents_per_user: int = 30
+    """Maximum permitted cumulative verification documents per user account (default 30)."""
+
+    max_order_images: int = 10
+    """Maximum permitted photographs per order (default 10)."""
+
+    max_chat_attachments_per_message: int = 5
+    """Maximum permitted attachments per chat message (default 5)."""
+
+    max_chat_attachments_per_conversation: int = 50
+    """Maximum permitted attachments per chat conversation (default 50)."""
+
+    max_chat_attachments_per_user: int = 200
+    """Maximum permitted cumulative chat attachments per user (default 200)."""
+
+    max_payment_proofs_per_order: int = 20
+    """Maximum permitted payment proof uploads per order (default 20)."""
+
+    max_payment_complaints_per_payment: int = 5
+    """Maximum permitted complaints (and evidence uploads) per payment record (default 5)."""
+
     # ------------------------------------------------------------------
     # Listing Media Storage Settings (Produce Catalog)
     # ------------------------------------------------------------------
@@ -168,6 +194,27 @@ class Settings(BaseSettings):
 
     default_offer_expiry_hours: int = 72
     """Default offer validity window in hours when expires_at is not explicitly provided."""
+
+    # ------------------------------------------------------------------
+    # CORS Settings
+    # ------------------------------------------------------------------
+
+    cors_allowed_origins: str = ""
+    """Comma-separated or JSON list of permitted browser CORS origins."""
+
+    cors_allow_methods: list[str] = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    """Permitted HTTP methods for cross-origin requests."""
+
+    cors_allow_headers: list[str] = [
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "Accept-Language",
+        "X-Idempotency-Key",
+        "Origin",
+        "X-Requested-With",
+    ]
+    """Permitted HTTP request headers for cross-origin requests."""
 
     # ------------------------------------------------------------------
     # Operational Email Notifications (optional feature flag)
@@ -221,6 +268,102 @@ class Settings(BaseSettings):
     # that copying the template without editing fails at startup rather than
     # silently running with a publicly known value.
     _SECRET_KEY_PLACEHOLDER: ClassVar[str] = "REPLACE_ME"
+    _KNOWN_INSECURE_SECRET_KEYS: ClassVar[frozenset[str]] = frozenset({
+        "REPLACE_ME",
+        "REPLACE_WITH_SECURE_RANDOM_SECRET",
+        "CHANGE_ME",
+        "CHANGEME",
+        "CHANGE_ME_TO_A_SECURE_RANDOM_SECRET",
+        "YOUR_SECRET_KEY",
+        "SECRET_KEY",
+        "DEV_SECRET_KEY",
+        "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+    })
+    _DEV_DEFAULT_CORS_ORIGINS: ClassVar[tuple[str, ...]] = (
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+    )
+
+    @classmethod
+    def _parse_and_validate_cors_origins(cls, raw_value: str) -> list[str]:
+        """Parse and validate comma-separated or JSON-list CORS origins."""
+        stripped = raw_value.strip() if raw_value else ""
+        if not stripped:
+            return []
+
+        if stripped.startswith("["):
+            try:
+                parsed_json = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"CORS_ALLOWED_ORIGINS JSON list is malformed: {exc}") from exc
+            if not isinstance(parsed_json, list) or not all(isinstance(x, str) for x in parsed_json):
+                raise ValueError("CORS_ALLOWED_ORIGINS JSON must be an array of origin strings.")
+            raw_items = parsed_json
+        else:
+            raw_items = stripped.split(",")
+
+        normalized: list[str] = []
+        for item in raw_items:
+            origin = item.strip()
+            if not origin:
+                continue
+            if "*" in origin:
+                raise ValueError("Wildcard CORS origins ('*') are not permitted.")
+            parsed = urlsplit(origin)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(
+                    f"Invalid CORS origin {origin!r}: must start with http:// or https:// and include a host."
+                )
+            if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+                raise ValueError(
+                    f"Invalid CORS origin {origin!r}: must not include a path, query string, or fragment."
+                )
+            normalized.append(f"{parsed.scheme}://{parsed.netloc}")
+
+        if not normalized:
+            raise ValueError("CORS_ALLOWED_ORIGINS contains no valid origin entries.")
+        return normalized
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def cors_allowed_origins_must_be_valid(cls, value: str) -> str:
+        """Validate explicitly configured CORS origins."""
+        normalized = cls._parse_and_validate_cors_origins(value)
+        return ",".join(normalized)
+
+    @field_validator("cors_allow_methods", "cors_allow_headers")
+    @classmethod
+    def cors_lists_must_not_contain_wildcard(cls, value: list[str]) -> list[str]:
+        """Reject empty lists or wildcard entries in CORS methods and headers."""
+        cleaned = [item.strip() for item in value if item and item.strip()]
+        if not cleaned:
+            raise ValueError("CORS allowed methods and headers must not be empty.")
+        if any("*" in item for item in cleaned):
+            raise ValueError("Wildcard ('*') CORS methods or headers are not permitted.")
+        return cleaned
+
+    def get_cors_allowed_origins(self) -> list[str]:
+        """Resolve allowed browser origins for the active environment."""
+        configured = self._parse_and_validate_cors_origins(self.cors_allowed_origins)
+        if configured:
+            return configured
+        if self.app_env == "production":
+            return []
+        return list(self._DEV_DEFAULT_CORS_ORIGINS)
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Enforce stricter secret and CORS policies in production."""
+        if self.app_env == "production":
+            for origin in self.get_cors_allowed_origins():
+                host = (urlsplit(origin).hostname or "").lower()
+                if host in {"localhost", "127.0.0.1", "0.0.0.0"}:
+                    raise ValueError(
+                        f"Localhost CORS origin {origin!r} is not permitted in production."
+                    )
+        return self
 
     @field_validator("secret_key")
     @classmethod
@@ -229,14 +372,9 @@ class Settings(BaseSettings):
 
         Rules (applied in order):
         1. The value must not be blank.
-        2. The value must be at least 32 characters long.
-        3. The value must not equal the well-known placeholder from
-           ``.env.example`` (``REPLACE_ME``).
-
-        Rule 3 catches the case where a developer copies ``.env.example``
-        to ``.env`` and forgets to replace the placeholder.  A placeholder
-        long enough to satisfy rule 2 would otherwise pass silently and the
-        application would sign JWTs with a publicly known secret.
+        2. The value must not match any known template/placeholder/weak default
+           (such as ``REPLACE_ME`` or the empty-string SHA-256 hash).
+        3. The value must be at least 32 characters long.
 
         Args:
             value: The raw SECRET_KEY string from the environment.
@@ -255,11 +393,9 @@ class Settings(BaseSettings):
                 "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
             )
 
-        # Placeholder check comes before length so the error message is
-        # actionable: "you left the example value" is clearer than "too short".
-        if stripped.upper() == cls._SECRET_KEY_PLACEHOLDER:
+        if stripped.upper() in cls._KNOWN_INSECURE_SECRET_KEYS:
             raise ValueError(
-                "SECRET_KEY is set to the example placeholder value.  "
+                "SECRET_KEY is set to a known placeholder or insecure default value.  "
                 "Replace it with a real secret before starting the application.  "
                 "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
             )

@@ -35,5 +35,8 @@
   "tag_quality": "ಗುಣಮಟ್ಟ: {{rating}}/5",
   "tag_accuracy": "ನಿಖರತೆ: {{rating}}/5",
   "tag_communication": "ಸಂವಹನ: {{rating}}/5",
-  "tag_reliability": "ವಿಶ್ವಾಸಾರ್ಹತೆ: {{rating}}/5"
+  "tag_reliability": "ವಿಶ್ವಾಸಾರ್ಹತೆ: {{rating}}/5",
+  "rating_aria": "Rating: {{rating}} out of 5 stars",
+  "rating_label": "Rating",
+  "star_count_aria": "{{count}} star"
 }

@@ -142,6 +142,54 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
+  const isTransporter = user?.role === "transporter";
+
+  const getTransportStatusBadge = (tst?: string) => {
+    const val = (tst || "none").toLowerCase();
+    switch (val) {
+      case "assigned":
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-700 capitalize">
+            {t("delivery:transport_assigned", "Assigned")}
+          </span>
+        );
+      case "in_transit":
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 capitalize">
+            {t("delivery:in_transit", "In Transit")}
+          </span>
+        );
+      case "delivered":
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 capitalize">
+            {t("delivery:transport_delivered", "Delivered")}
+          </span>
+        );
+      case "cancelled":
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-destructive/10 text-destructive capitalize">
+            {t("common:status.cancelled", "Cancelled")}
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-secondary text-muted-foreground capitalize">
+            {val.replace(/_/g, " ")}
+          </span>
+        );
+    }
+  };
+
+  const getCounterpartyLabel = (): string => {
+    if (user?.role === "transporter") {
+      return t("orders:transporter_job_label", "Farmer ↔ Buyer Hauling");
+    }
+    if (user?.role === "farmer") {
+      return t("orders:counterparty_buyer", "Commercial Buyer");
+    }
+    return t("orders:counterparty_producer", "Verified Producer");
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Title & Refresh */}
@@ -151,7 +199,15 @@ export const OrdersPage: React.FC = () => {
             {t("orders:title", "Commercial Orders Ledger")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {t("orders:subtitle", "Audited trade agreements, delivery fulfillment records, and contract amendments")}
+            {isTransporter
+              ? t(
+                  "orders:transporter_subtitle",
+                  "Assigned agricultural hauling shipments, pickup/drop schedules, and transit milestones"
+                )
+              : t(
+                  "orders:subtitle",
+                  "Audited trade agreements, delivery fulfillment records, and contract amendments"
+                )}
           </p>
         </div>
 
@@ -221,8 +277,22 @@ export const OrdersPage: React.FC = () => {
         />
       ) : filteredOrders.length === 0 ? (
         <EmptyState
-          title={t("orders:empty_title", "No Commercial Orders Found")}
-          description={t("orders:empty_desc", "You do not have any trade contracts matching the selected filters. Accepted negotiation offers automatically create binding order records.")}
+          title={
+            isTransporter
+              ? t("orders:transporter_empty_title", "No Assigned Hauling Orders")
+              : t("orders:empty_title", "No Commercial Orders Found")
+          }
+          description={
+            isTransporter
+              ? t(
+                  "orders:transporter_empty_desc",
+                  "Orders appear here once both deal counterparties approve your transport connection assignment."
+                )
+              : t(
+                  "orders:empty_desc",
+                  "You do not have any trade contracts matching the selected filters. Accepted negotiation offers automatically create binding order records."
+                )
+          }
         />
       ) : (
         <div className="space-y-4">
@@ -232,20 +302,25 @@ export const OrdersPage: React.FC = () => {
               <thead className="bg-secondary/60 text-muted-foreground border-b border-border font-bold uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="px-5 py-3">{t("orders:th_order_number", "Order Number")}</th>
-                  <th className="px-5 py-3">{t("common:labels.counterparty", "Trading Counterparty")}</th>
+                  <th className="px-5 py-3">
+                    {isTransporter
+                      ? t("orders:th_assignment", "Hauling Assignment")
+                      : t("common:labels.counterparty", "Trading Counterparty")}
+                  </th>
                   <th className="px-5 py-3">{t("orders:contract_value", "Contract Value")}</th>
                   <th className="px-5 py-3">{t("orders:th_order_status", "Order Status")}</th>
-                  <th className="px-5 py-3">{t("orders:fulfillment_status", "Fulfillment")}</th>
+                  <th className="px-5 py-3">
+                    {isTransporter
+                      ? t("orders:th_transport_status", "Transit Status")
+                      : t("orders:fulfillment_status", "Fulfillment")}
+                  </th>
                   <th className="px-5 py-3">{t("common:labels.date", "Date (UTC)")}</th>
                   <th className="px-5 py-3 text-end">{t("common:labels.actions", "Action")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {filteredOrders.map((ord) => {
-                  const counterpartyRole =
-                    user?.role === "farmer"
-                      ? "Commercial Buyer"
-                      : "Verified Producer";
+                  const counterpartyRole = getCounterpartyLabel();
 
                   return (
                     <tr key={ord.id} className="hover:bg-secondary/20 transition-colors">
@@ -262,7 +337,11 @@ export const OrdersPage: React.FC = () => {
                         ₹{formatNumber(ord.total_amount)}
                       </td>
                       <td className="px-5 py-4">{getOrderStatusBadge(ord.status)}</td>
-                      <td className="px-5 py-4">{getDeliveryStatusBadge(ord.delivery_status)}</td>
+                      <td className="px-5 py-4">
+                        {isTransporter
+                          ? getTransportStatusBadge(ord.transport_status)
+                          : getDeliveryStatusBadge(ord.delivery_status)}
+                      </td>
                       <td className="px-5 py-4 text-muted-foreground font-mono text-[11px]">
                         {formatDate(ord.created_at)}
                       </td>
@@ -300,10 +379,7 @@ export const OrdersPage: React.FC = () => {
           {/* Mobile Card View */}
           <div className="grid grid-cols-1 gap-3 md:hidden">
             {filteredOrders.map((ord) => {
-              const counterpartyRole =
-                user?.role === "farmer"
-                  ? "Commercial Buyer"
-                  : "Verified Producer";
+              const counterpartyRole = getCounterpartyLabel();
 
               return (
                 <div
@@ -319,7 +395,12 @@ export const OrdersPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <span className="text-muted-foreground block text-[11px]">{t("common:labels.counterparty", "Counterparty")}:</span>
+                      <span className="text-muted-foreground block text-[11px]">
+                        {isTransporter
+                          ? t("orders:th_assignment", "Assignment")
+                          : t("common:labels.counterparty", "Counterparty")}
+                        :
+                      </span>
                       <span className="font-semibold text-foreground">{counterpartyRole}</span>
                     </div>
                     <div>
@@ -329,8 +410,15 @@ export const OrdersPage: React.FC = () => {
                       </span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block text-[11px]">{t("orders:fulfillment_status", "Fulfillment Status")}:</span>
-                      {getDeliveryStatusBadge(ord.delivery_status)}
+                      <span className="text-muted-foreground block text-[11px]">
+                        {isTransporter
+                          ? t("orders:th_transport_status", "Transit Status")
+                          : t("orders:fulfillment_status", "Fulfillment Status")}
+                        :
+                      </span>
+                      {isTransporter
+                        ? getTransportStatusBadge(ord.transport_status)
+                        : getDeliveryStatusBadge(ord.delivery_status)}
                     </div>
                     <div>
                       <span className="text-muted-foreground block text-[11px]">{t("orders:produce_items", "Produce Items")}:</span>

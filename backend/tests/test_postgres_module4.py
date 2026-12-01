@@ -989,3 +989,450 @@ def test_concurrency_scenario_8_admin_completion_dual_acknowledgement_race():
         assert acked_users == {farmer_id, buyer_id}
 
 
+def test_concurrency_scenario_9_cancel_vs_acknowledge_delivery_race():
+    """FUNC-001 (PostgreSQL): Concurrent cancel_order vs acknowledge_delivery cannot leave a cancelled order completed."""
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("100.000"))
+        order, _ = setup_pg_order(db, farmer, buyer, listing, order_qty=Decimal("20.000"))
+
+        svc = OrderService(db)
+        tomorrow = date.today() + timedelta(days=1)
+        svc.arrange_delivery(
+            buyer,
+            order.id,
+            DeliveryArrangeRequest(
+                delivery_method="seller_direct",
+                delivery_destination_address="Gate 4, Pune",
+                delivery_arranged_date=tomorrow,
+            ),
+        )
+        svc.mark_delivery_completed(farmer, order.id)
+        order_id, buyer_id = order.id, buyer.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def cancel_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            barrier.wait()
+            try:
+                res = svc.cancel_order(user, order_id, OrderCancelRequest(reason="Cancel race"))
+                results["cancel"] = ("SUCCESS", res.status)
+            except HTTPException as e:
+                results["cancel"] = ("HTTP_ERROR", e.status_code)
+
+    def ack_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            barrier.wait()
+            try:
+                res = svc.acknowledge_delivery(user, order_id)
+                results["ack"] = ("SUCCESS", res.status)
+            except HTTPException as e:
+                results["ack"] = ("HTTP_ERROR", e.status_code)
+
+    t1 = threading.Thread(target=cancel_worker)
+    t2 = threading.Thread(target=ack_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    # Exactly one succeeds and the other must fail with 409 Conflict
+    outcomes = {results["cancel"][0], results["ack"][0]}
+    assert outcomes == {"SUCCESS", "HTTP_ERROR"}
+
+    with _SessionLocal() as db:
+        final_order = db.query(Order).filter_by(id=order_id).one()
+        if results["cancel"][0] == "SUCCESS":
+            assert results["ack"] == ("HTTP_ERROR", 409)
+            assert final_order.status == ORDER_STATUS_CANCELLED
+        else:
+            assert results["cancel"] == ("HTTP_ERROR", 409)
+            assert final_order.status == ORDER_STATUS_COMPLETED
+
+
+def test_concurrency_scenario_10_direct_order_idempotency_last_stock_race():
+    """FUNC-002 (PostgreSQL): Two concurrent direct orders with identical idempotency_key on full remaining stock produce exactly 1 order."""
+    from app.orders.schemas import OrderCreateRequest
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("25.000"))
+        listing_id, buyer_id = listing.id, buyer.id
+
+    shared_key = f"pg-idem-race-{uuid.uuid4()}"
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def order_worker(name: str):
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            req = OrderCreateRequest(
+                listing_id=listing_id,
+                quantity=Decimal("25.00"),
+                idempotency_key=shared_key,
+            )
+            barrier.wait()
+            try:
+                res = svc.create_direct_order(user, req)
+                results[name] = ("SUCCESS", str(res.id))
+            except Exception as exc:  # noqa: BLE001
+                results[name] = ("ERROR", repr(exc))
+
+    t1 = threading.Thread(target=order_worker, args=("w1",))
+    t2 = threading.Thread(target=order_worker, args=("w2",))
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    assert results["w1"][0] == "SUCCESS"
+    assert results["w2"][0] == "SUCCESS"
+    assert results["w1"][1] == results["w2"][1]
+
+    with _SessionLocal() as db:
+        orders = db.query(Order).filter_by(idempotency_key=shared_key).all()
+        assert len(orders) == 1
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.available_quantity == Decimal("0.000")
+        assert final_listing.status == STATUS_CLOSED
+
+
+def test_db001_two_buyers_race_for_last_stock():
+    """DB-001 (PostgreSQL): Two buyers ordering the exact remaining stock never oversell."""
+    from app.orders.schemas import OrderCreateRequest
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer_1 = create_pg_buyer(db)
+        buyer_2 = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("20.000"))
+        listing_id, b1_id, b2_id = listing.id, buyer_1.id, buyer_2.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def buy_worker(name: str, bid: uuid.UUID):
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=bid).one()
+            svc = OrderService(session)
+            req = OrderCreateRequest(listing_id=listing_id, quantity=Decimal("15.00"))
+            barrier.wait()
+            try:
+                res = svc.create_direct_order(user, req)
+                results[name] = ("SUCCESS", str(res.id))
+            except HTTPException as exc:
+                results[name] = ("HTTP_ERROR", exc.status_code)
+
+    t1 = threading.Thread(target=buy_worker, args=("b1", b1_id))
+    t2 = threading.Thread(target=buy_worker, args=("b2", b2_id))
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    assert {results["b1"][0], results["b2"][0]} == {"SUCCESS", "HTTP_ERROR"}
+    with _SessionLocal() as db:
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.available_quantity == Decimal("5.000")
+        orders = db.query(Order).all()
+        assert len(orders) == 1
+
+
+def test_db001_listing_quantity_edit_races_direct_order():
+    """DB-001 (PostgreSQL): Concurrent listing update and direct order serialize under Tier 3 FOR UPDATE lock."""
+    from app.listings.schemas import ListingUpdate
+    from app.listings.service import ListingService
+    from app.orders.schemas import OrderCreateRequest
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("100.000"))
+        listing_id, farmer_id, buyer_id = listing.id, farmer.id, buyer.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def edit_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=farmer_id).one()
+            svc = ListingService(session)
+            payload = ListingUpdate(available_quantity=Decimal("10.000"))
+            barrier.wait()
+            try:
+                res = svc.update_listing(listing_id, user, payload)
+                results["edit"] = ("SUCCESS", res.available_quantity)
+            except HTTPException as exc:
+                results["edit"] = ("HTTP_ERROR", exc.status_code)
+
+    def order_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            req = OrderCreateRequest(listing_id=listing_id, quantity=Decimal("30.00"))
+            barrier.wait()
+            try:
+                res = svc.create_direct_order(user, req)
+                results["order"] = ("SUCCESS", str(res.id))
+            except HTTPException as exc:
+                results["order"] = ("HTTP_ERROR", exc.status_code)
+
+    t1 = threading.Thread(target=edit_worker)
+    t2 = threading.Thread(target=order_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    with _SessionLocal() as db:
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.available_quantity >= Decimal("0.000")
+        assert results["edit"][0] == "SUCCESS"
+        if results["order"][0] == "SUCCESS":
+            # Order ran first (100 -> 70), then edit set to 10 -> ledger sums to 10 (100 - 30 - 60)
+            assert final_listing.available_quantity == Decimal("10.000")
+            deltas = [
+                a.quantity_delta
+                for a in db.query(InventoryAdjustment).filter_by(listing_id=listing_id).all()
+            ]
+            assert sum(deltas) == Decimal("-90.000")
+        else:
+            # Edit ran first (100 -> 10), then order failed 400 insufficient stock
+            assert results["order"] == ("HTTP_ERROR", 400)
+            assert final_listing.available_quantity == Decimal("10.000")
+
+
+def test_db001_listing_quantity_edit_races_offer_acceptance():
+    """DB-001 (PostgreSQL): Concurrent listing quantity edit and offer acceptance never lose stock."""
+    from app.listings.schemas import ListingUpdate
+    from app.listings.service import ListingService
+    from app.offers.service import OfferService
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("50.000"))
+        conv = Conversation(farmer_id=farmer.id, buyer_id=buyer.id)
+        db.add(conv)
+        db.flush()
+        offer = Offer(
+            offer_number=f"OFF-DB001-{uuid.uuid4().hex[:6]}",
+            conversation_id=conv.id,
+            sender_id=buyer.id,
+            recipient_id=farmer.id,
+            status="pending",
+            total_amount=Decimal("2000.00"),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=2),
+        )
+        db.add(offer)
+        db.flush()
+        db.add(
+            OfferItem(
+                offer_id=offer.id,
+                listing_id=listing.id,
+                product_name=listing.product_name,
+                quantity=Decimal("40.000"),
+                unit=listing.unit,
+                unit_price=Decimal("50.00"),
+                subtotal=Decimal("2000.00"),
+            )
+        )
+        db.commit()
+        listing_id, offer_id, farmer_id = listing.id, offer.id, farmer.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def edit_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=farmer_id).one()
+            svc = ListingService(session)
+            barrier.wait()
+            try:
+                svc.update_listing(listing_id, user, ListingUpdate(available_quantity=Decimal("5.000")))
+                results["edit"] = "SUCCESS"
+            except HTTPException as exc:
+                results["edit"] = ("HTTP_ERROR", exc.status_code)
+
+    def accept_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=farmer_id).one()
+            svc = OfferService(session)
+            barrier.wait()
+            try:
+                svc.accept_offer(user, offer_id)
+                results["accept"] = "SUCCESS"
+            except HTTPException as exc:
+                results["accept"] = ("HTTP_ERROR", exc.status_code)
+
+    t1 = threading.Thread(target=edit_worker)
+    t2 = threading.Thread(target=accept_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    with _SessionLocal() as db:
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.available_quantity >= Decimal("0.000")
+        assert results["edit"] == "SUCCESS"
+        if results["accept"] == "SUCCESS":
+            # Accept ran first (50 -> 10), then edit shrunk to 5 -> no lost deduction
+            assert final_listing.available_quantity == Decimal("5.000")
+        else:
+            # Edit ran first (50 -> 5), then offer acceptance cleanly failed 400/409
+            assert results["accept"][0] == "HTTP_ERROR"
+            assert final_listing.available_quantity == Decimal("5.000")
+
+
+def test_db001_concurrent_listing_closure_and_order_creation():
+    """DB-001 (PostgreSQL): Concurrent status='closed' and direct order serialize strictly."""
+    from app.listings.schemas import ListingStatusUpdate
+    from app.listings.service import ListingService
+    from app.orders.schemas import OrderCreateRequest
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("50.000"))
+        listing_id, farmer_id, buyer_id = listing.id, farmer.id, buyer.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def close_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=farmer_id).one()
+            svc = ListingService(session)
+            barrier.wait()
+            try:
+                svc.update_listing_status(listing_id, user, ListingStatusUpdate(status=STATUS_CLOSED))
+                results["close"] = "SUCCESS"
+            except HTTPException as exc:
+                results["close"] = ("HTTP_ERROR", exc.status_code)
+
+    def order_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            barrier.wait()
+            try:
+                svc.create_direct_order(user, OrderCreateRequest(listing_id=listing_id, quantity=Decimal("10.00")))
+                results["order"] = "SUCCESS"
+            except HTTPException as exc:
+                results["order"] = ("HTTP_ERROR", exc.status_code)
+
+    t1 = threading.Thread(target=close_worker)
+    t2 = threading.Thread(target=order_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    with _SessionLocal() as db:
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.status == STATUS_CLOSED
+        if results["order"] == "SUCCESS":
+            assert final_listing.available_quantity == Decimal("40.000")
+        else:
+            assert results["order"] == ("HTTP_ERROR", 400)
+            assert final_listing.available_quantity == Decimal("50.000")
+
+
+def test_db001_concurrent_soft_delete_and_order_creation():
+    """DB-001 (PostgreSQL): Concurrent soft deletion and direct order serialize strictly under Tier 3 lock."""
+    from app.listings.service import ListingService
+    from app.orders.schemas import OrderCreateRequest
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        buyer = create_pg_buyer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("50.000"))
+        listing_id, farmer_id, buyer_id = listing.id, farmer.id, buyer.id
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def delete_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=farmer_id).one()
+            svc = ListingService(session)
+            barrier.wait()
+            svc.soft_delete_listing(listing_id, user)
+            results["delete"] = "SUCCESS"
+
+    def order_worker():
+        with _SessionLocal() as session:
+            user = session.query(User).filter_by(id=buyer_id).one()
+            svc = OrderService(session)
+            barrier.wait()
+            try:
+                svc.create_direct_order(user, OrderCreateRequest(listing_id=listing_id, quantity=Decimal("10.00")))
+                results["order"] = "SUCCESS"
+            except HTTPException as exc:
+                results["order"] = ("HTTP_ERROR", exc.status_code)
+
+    t1 = threading.Thread(target=delete_worker)
+    t2 = threading.Thread(target=order_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    with _SessionLocal() as db:
+        final_listing = db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert final_listing.is_deleted is True
+        if results["order"] == "SUCCESS":
+            assert final_listing.available_quantity == Decimal("40.000")
+        else:
+            assert results["order"] == ("HTTP_ERROR", 404)
+            assert final_listing.available_quantity == Decimal("50.000")
+
+
+def test_db001_rollback_after_failed_inventory_update(monkeypatch: pytest.MonkeyPatch):
+    """DB-001 (PostgreSQL): A failed InventoryAdjustment insert rolls back the listing quantity mutation."""
+    from app.listings.repository import ListingRepository
+    from app.listings.schemas import ListingUpdate
+    from app.listings.service import ListingService
+
+    with _SessionLocal() as db:
+        cat = create_pg_category(db)
+        farmer = create_pg_farmer(db)
+        listing = create_pg_listing(db, farmer, cat, qty=Decimal("80.000"))
+        listing_id, farmer_id = listing.id, farmer.id
+
+    def fail_adjustment(*args, **kwargs):
+        raise RuntimeError("Simulated ledger write failure")
+
+    monkeypatch.setattr(ListingRepository, "add_inventory_adjustment", fail_adjustment)
+
+    with _SessionLocal() as db:
+        user = db.query(User).filter_by(id=farmer_id).one()
+        svc = ListingService(db)
+        with pytest.raises(RuntimeError, match="Simulated ledger write failure"):
+            svc.update_listing(listing_id, user, ListingUpdate(available_quantity=Decimal("20.000")))
+
+    with _SessionLocal() as check_db:
+        unchanged = check_db.query(ProduceListing).filter_by(id=listing_id).one()
+        assert unchanged.available_quantity == Decimal("80.000")
+        assert check_db.query(InventoryAdjustment).filter_by(listing_id=listing_id).count() == 0
+
+
+
+

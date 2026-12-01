@@ -24,64 +24,88 @@ export interface PrivacyMeta {
   arithmetic_mean_suppressed: boolean;
   median_suppressed: boolean;
   min_price_suppressed: boolean;
+  max_price_suppressed: boolean;
 }
 
-export interface ActiveSupplyMetrics {
-  total_listings_count: number;
-  total_available_quantity?: string | number | null;
-  measurement_unit?: string | null;
-  estimated_inventory_value?: string | number | null;
+export interface ListedSupplySummary {
+  unit?: string | null;
+  total_listings_count?: number | null;
+  total_listings_band?: string | null;
+  distinct_farmers_count?: number | null;
+  distinct_farmers_band?: string | null;
+  total_listed_quantity?: string | number | null;
+  average_asking_price?: string | number | null;
+  min_asking_price?: string | number | null;
+  max_asking_price?: string | number | null;
+  privacy: PrivacyMeta;
 }
 
-export interface RealizedTradesMetrics {
-  total_orders_count: number;
+export interface RealizedTradesSummary {
+  unit?: string | null;
+  total_trades_count?: number | null;
+  total_trades_band?: string | null;
+  distinct_farmers_count?: number | null;
+  distinct_farmers_band?: string | null;
+  distinct_buyers_count?: number | null;
+  distinct_buyers_band?: string | null;
   total_quantity_traded?: string | number | null;
-  measurement_unit?: string | null;
-  total_realized_value?: string | number | null;
+  total_gross_value?: string | number | null;
   vwap?: string | number | null;
-  arithmetic_mean?: string | number | null;
-  median?: string | number | null;
+  arithmetic_mean_price?: string | number | null;
+  median_price?: string | number | null;
   min_price?: string | number | null;
   max_price?: string | number | null;
+  privacy: PrivacyMeta;
 }
 
 export interface MarketSummaryResponse {
   provenance: ProvenanceMeta;
-  privacy: PrivacyMeta;
-  active_supply: ActiveSupplyMetrics;
-  realized_trades: RealizedTradesMetrics;
+  listed_supply: ListedSupplySummary;
+  realized_trades: RealizedTradesSummary;
 }
 
-export interface OpenDemandMetrics {
-  total_requirements_count: number;
+export interface ActiveDemandSummary {
+  unit?: string | null;
+  total_requirements_count?: number | null;
+  total_requirements_band?: string | null;
+  distinct_buyers_count?: number | null;
+  distinct_buyers_band?: string | null;
   total_demanded_quantity?: string | number | null;
-  total_remaining_demand?: string | number | null;
-  measurement_unit?: string | null;
+  negotiable_requirements_count?: number | null;
+  exact_price_requirements_count?: number | null;
+  average_target_price?: string | number | null;
+  privacy: PrivacyMeta;
 }
 
-export interface ApprovedFulfillmentMetrics {
-  total_approvals_count: number;
-  total_approved_quantity?: string | number | null;
-  measurement_unit?: string | null;
+export interface ConcludedDemandAudit {
+  unit?: string | null;
+  audited_approved_fulfillment_quantity?: string | number | null;
+  approved_fulfillments_count?: number | null;
+  closed_residual_unfulfilled_quantity?: string | number | null;
+  is_suppressed?: boolean;
+  distinct_buyers_band?: string | null;
+  includes_soft_deleted_requirements: boolean;
+  audit_note: string;
 }
 
 export interface DemandSummaryResponse {
   provenance: ProvenanceMeta;
-  privacy: PrivacyMeta;
-  open_demand: OpenDemandMetrics;
-  approved_fulfillment: ApprovedFulfillmentMetrics;
+  active_demand: ActiveDemandSummary;
+  concluded_demand_audit: ConcludedDemandAudit;
 }
 
 export interface OrderOutcomeBreakdown {
-  active_in_progress: number;
-  pending_farmer_confirmation: number;
+  total_orders: number;
+  pending_confirmation: number;
+  in_progress: number;
   completed: number;
   cancelled: number;
-  disputed: number;
-  total_orders: number;
-  non_pending_orders: number;
-  completion_rate?: number | null;
-  cancellation_rate?: number | null;
+  currently_disputed: number;
+  completed_order_share?: number | null;
+  in_progress_share?: number | null;
+  pending_share?: number | null;
+  dispute_frequency?: number | null;
+  cancelled_order_share?: number | null;
   concluded_orders: number;
   concluded_completion_rate?: number | null;
   concluded_cancellation_rate?: number | null;
@@ -101,10 +125,10 @@ export interface PaymentSettlementBreakdown {
 
 export interface TopCommodityPerformance {
   product_name: string;
-  completed_orders_count: number;
-  volume_sold?: Record<string, string> | null;
-  gross_revenue?: string | null;
-  gross_expenditure?: string | null;
+  unit: string;
+  quantity: string | number;
+  gross_amount: string | number;
+  order_count: number;
 }
 
 export interface FarmerPerformanceResponse {

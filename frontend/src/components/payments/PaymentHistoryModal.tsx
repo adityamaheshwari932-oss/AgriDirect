@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { paymentsApi } from "../../api/payments";
 import type { PaymentComplaint, PaymentRecord } from "../../types/payments";
 import { formatDate, formatNumber } from "../../utils/formatters";
+import { openAuthenticatedBlob } from "../../utils/authMedia";
 import { PaymentComplaintModal } from "./PaymentComplaintModal";
 
 interface PaymentHistoryModalProps {
@@ -229,15 +230,19 @@ export const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({
                     <div>
                       <span className="block text-[11px]">{t("payments:history.receipt_proof", "Receipt Proof")}</span>
                       {p.has_proof ? (
-                        <a
-                          href={paymentsApi.getProofUrl(p.id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openAuthenticatedBlob(
+                              paymentsApi.getProofUrl(p.id),
+                              `payment-proof-${p.id}`
+                            )
+                          }
                           className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
                         >
                           <Download className="w-3 h-3" aria-hidden="true" />
                           <span>{t("payments:history.view_proof", "View Proof")}</span>
-                        </a>
+                        </button>
                       ) : (
                         <span className="text-muted-foreground">
                           {t("payments:history.none_attached", "None attached")}

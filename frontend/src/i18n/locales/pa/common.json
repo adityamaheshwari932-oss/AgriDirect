@@ -38,9 +38,9 @@
     "admin_verification": "ਤਸਦੀਕ ਕਤਾਰ",
     "admin_audit": "ਆਡਿਟ ਲੌਗ",
     "admin_analytics": "ਪਲੇਟਫਾਰਮ ਵਿਸ਼ਲੇਸ਼ਣ",
+    "transportation": "ਆਵਾਜਾਈ",
     "open_menu": "ਮੀਨੂ ਖੋਲ੍ਹੋ",
-    "close_menu": "ਮੀਨੂ ਬੰਦ ਕਰੋ",
-    "transportation": "ਆਵਾਜਾਈ"
+    "close_menu": "ਮੀਨੂ ਬੰਦ ਕਰੋ"
   },
   "actions": {
     "save": "ਸੰਭਾਲੋ",
@@ -63,7 +63,16 @@
     "reset": "ਰੀਸੈਟ ਕਰੋ",
     "download": "ਡਾਊਨਲੋਡ",
     "message": "ਸੁਨੇਹਾ ਭੇਜੋ",
-    "apply": "ਲਾਗੂ ਕਰੋ"
+    "apply": "ਲਾਗੂ ਕਰੋ",
+    "back_to_overview": "Back to Overview",
+    "close_dialog": "Close dialog",
+    "dismiss": "Dismiss notification",
+    "reject": "Reject",
+    "reload": "Reload Page",
+    "reset_filters": "Reset Filters",
+    "sign_in": "Sign In",
+    "view": "View",
+    "view_details": "View Details"
   },
   "labels": {
     "loading": "ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...",
@@ -87,7 +96,8 @@
     "address": "ਪਤਾ",
     "notes": "ਨੋਟ",
     "justification": "ਕਾਰਨ",
-    "counterparty": "ਵਪਾਰਕ ਹਿੱਸੇਦਾਰ"
+    "counterparty": "ਵਪਾਰਕ ਹਿੱਸੇਦਾਰ",
+    "you": "You"
   },
   "pagination": {
     "showing_results": "{{total}} ਵਿੱਚੋਂ {{count}} ਰਿਕਾਰਡ ਦਿਖਾਏ ਜਾ ਰਹੇ ਹਨ",
@@ -115,7 +125,13 @@
     "resolved": "ਹੱਲ ਕੀਤਾ ਗਿਆ",
     "dismissed": "ਖ਼ਾਰਜ",
     "settled": "ਨਿਪਟਾਰਾ ਹੋਇਆ",
-    "open": "ਖੁੱਲ੍ਹਾ"
+    "open": "ਖੁੱਲ੍ਹਾ",
+    "confirmed": "Confirmed",
+    "done": "Done",
+    "loading": "Loading alerts...",
+    "next": "Next",
+    "submitting": "Submitting...",
+    "void": "Void"
   },
   "units": {
     "kg": "ਕਿਲੋ",
@@ -136,16 +152,72 @@
     "symbol": "₹"
   },
   "disclaimer": {
-    "pure_trade": "AgriDirect ਕਿਸਾਨ ਉਤਪਾਦਕਾਂ ਅਤੇ ਵਪਾਰਕ ਖਰੀਦਦਾਰਾਂ ਵਿਚਕਾਰ ਸਿੱਧੇ ਵਪਾਰ ਸਮਝੌਤਿਆਂ ਦੀ ਸਹੂਲਤ ਦਿੰਦਾ ਹੈ। AgriDirect ਉਪਜ ਦੀ ਮਲਕੀਅਤ ਨਹੀਂ ਰੱਖਦਾ, ਭੁਗਤਾਨ ਦੀ ਪ੍ਰਕਿਰਿਆ ਨਹੀਂ ਕਰਦਾ ਅਤੇ ਢੋਆ-ਢੁਆਈ ਦਾ ਪ੍ਰਬੰਧ ਨਹੀਂ ਕਰਦਾ।"
+    "pure_trade": "AgriDirect facilitates direct commercial trade contracts between agricultural producers and commercial buyers. AgriDirect does not own produce, process payments, or manage logistics."
   },
   "footer": {
-    "about": "ਇੱਕ ਪਾਰਦਰਸ਼ੀ B2B ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਜੋ ਬਿਨਾਂ ਕਿਸੇ ਵਿਚੋਲੇ ਦੇ ਤਸਦੀਕਸ਼ੁਦਾ ਕਿਸਾਨਾਂ ਨੂੰ ਸਿੱਧੇ ਵਪਾਰਕ ਖਰੀਦਦਾਰਾਂ, ਥੋਕ ਵਿਕਰੇਤਾਵਾਂ ਅਤੇ ਫੂਡ ਪ੍ਰੋਸੈਸਿੰਗ ਇਕਾਈਆਂ ਨਾਲ ਜੋੜਦੀ ਹੈ।",
+    "about": "A transparent B2B agricultural marketplace connecting verified farmers directly with commercial buyers, wholesale procurers, and food enterprises without intermediaries.",
     "marketplace": "ਮੰਡੀ",
     "farmer_registration": "ਕਿਸਾਨ ਰਜਿਸਟ੍ਰੇਸ਼ਨ",
     "buyer_registration": "ਵਪਾਰਕ ਖਰੀਦਦਾਰ ਰਜਿਸਟ੍ਰੇਸ਼ਨ",
     "account": "ਖਾਤਾ",
     "choose_role": "ਭੂਮਿਕਾ ਚੁਣੋ",
-    "copyright": "© {{year}} AgriDirect ਮੰਡੀ। ਸਾਰੇ ਹੱਕ ਰਾਖਵੇਂ ਹਨ।",
-    "disclaimer": "AgriDirect ਸਿੱਧੇ ਵਪਾਰ ਦੀ ਸਹੂਲਤ ਦਿੰਦਾ ਹੈ। ਇਹ ਫ਼ਸਲ ਦਾ ਮਾਲਕ ਨਹੀਂ ਬਣਦਾ, ਵਿੱਤੀ ਲੈਣ-ਦੇਣ ਨਹੀਂ ਕਰਦਾ ਅਤੇ ਆਵਾਜਾਈ ਦਾ ਪ੍ਰਬੰਧ ਨਹੀਂ ਕਰਦਾ।"
-  }
+    "copyright": "© {{year}} AgriDirect Marketplace. All rights reserved.",
+    "disclaimer": "AgriDirect facilitates direct commercial trade. It does not own produce, process financial payments, or manage logistics."
+  },
+  "add": "Add",
+  "approve": "Approve",
+  "back": "Back",
+  "cancel": "Cancel",
+  "characters": "characters",
+  "close": "Close",
+  "close_dialog": "Close dialog",
+  "decline": "Decline",
+  "dismiss": "Dismiss success message",
+  "dismiss_error": "Dismiss error",
+  "downloading": "Downloading...",
+  "error": "Error",
+  "error_generic": "An unexpected error occurred during registration.",
+  "errors": {
+    "network": "Unable to connect to the server. Please check your network connection.",
+    "unexpected": "An unexpected error occurred while saving your profile."
+  },
+  "filters": {
+    "all": "All"
+  },
+  "module_roadmap_notice": "This module is part of the planned AgriDirect implementation roadmap. Production business workflows and API endpoints for this feature will be integrated in subsequent development stages.",
+  "more": "more",
+  "navigation": {
+    "back_to_home": "Back to AgriDirect Home",
+    "home": "Home"
+  },
+  "network_error_retry": "A network error occurred. Please check your connection and retry.",
+  "no": "No",
+  "none": "None",
+  "not_available": "N/A",
+  "not_found_description": "The page you requested does not exist or may have been moved.",
+  "not_found_title": "404 — Page Not Found",
+  "not_provided": "Not provided",
+  "optional": "Optional",
+  "optional_max_chars": "Optional, max 2000 characters",
+  "optional_tag": "(Optional)",
+  "remove": "Remove",
+  "return_to_dashboard": "Return to Dashboard",
+  "return_to_marketplace": "Return to Marketplace Overview",
+  "roles": {
+    "admin": "Administrator",
+    "buyer": "Buyer",
+    "farmer": "Farmer"
+  },
+  "saving": "Saving...",
+  "select_category_opt": "Select Category (Optional)",
+  "size": "Size",
+  "submitting": "Creating Account...",
+  "success": "Success",
+  "type": "Type",
+  "unable_to_load": "Unable to Load Details",
+  "unavailable": "Unavailable",
+  "under_development": "Under Development",
+  "uploading": "Uploading...",
+  "yes": "Yes",
+  "zero_units": "0 units"
 }

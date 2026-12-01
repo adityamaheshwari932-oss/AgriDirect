@@ -512,3 +512,124 @@ def test_unrelated_integrity_error_is_reraised(
         with pytest.raises(IntegrityError):
             service.create_direct_order(verified_buyer, payload)
 
+
+def test_func002_idempotency_key_normalization_and_validation(
+    client: TestClient,
+    db_session: Session,
+    verified_farmer: User,
+    verified_buyer: User,
+    other_buyer: User,
+    active_listing: ProduceListing,
+):
+    """FUNC-002: Validate blank normalization, length bounds, tenant isolation, and payload checks."""
+    buyer_token = create_access_token(data={"sub": str(verified_buyer.id)})
+    other_token = create_access_token(data={"sub": str(other_buyer.id)})
+
+    second_listing = ProduceListing(
+        id=uuid.uuid4(),
+        farmer_id=verified_farmer.id,
+        title="Second Harvest Lot",
+        product_name="Kesar Mango",
+        quality_grade="Grade A",
+        initial_quantity=Decimal("200.00"),
+        available_quantity=Decimal("200.00"),
+        unit="kg",
+        price_per_unit=Decimal("120.00"),
+        status=STATUS_ACTIVE,
+        available_from=date.today(),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+        location_city="Pune",
+        location_state="Maharashtra",
+    )
+    db_session.add(second_listing)
+    db_session.commit()
+
+    # 1. Missing idempotency_key succeeds multiple times cleanly
+    r_miss_1 = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 5.0},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    r_miss_2 = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 5.0},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert r_miss_1.status_code == 201
+    assert r_miss_2.status_code == 201
+    assert r_miss_1.json()["id"] != r_miss_2.json()["id"]
+
+    # 2. Empty string "" and whitespace "   " normalize to NULL (no permanent 500 loop)
+    for key_val in ("", "", "   ", "   \t  "):
+        r_blank = client.post(
+            "/api/v1/orders",
+            json={"listing_id": str(active_listing.id), "quantity": 5.0, "idempotency_key": key_val},
+            headers={"Authorization": f"Bearer {buyer_token}", "X-Idempotency-Key": key_val},
+        )
+        assert r_blank.status_code == 201, r_blank.text
+
+    # 3. Valid UUID key retries safely without duplicate order
+    valid_uuid_key = str(uuid.uuid4())
+    r_u1 = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 10.0, "idempotency_key": valid_uuid_key},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    r_u2 = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 10.0, "idempotency_key": valid_uuid_key},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert r_u1.status_code == 201
+    assert r_u2.status_code in (200, 201)
+    assert r_u1.json()["id"] == r_u2.json()["id"]
+
+    # 4. Different buyer reusing same key is isolated cleanly (no cross-tenant 403 oracle)
+    r_other = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 10.0, "idempotency_key": valid_uuid_key},
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert r_other.status_code == 201
+    assert r_other.json()["id"] != r_u1.json()["id"]
+
+    # 5. Same buyer reusing key with different payload receives 409 Conflict
+    r_diff_qty = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 12.0, "idempotency_key": valid_uuid_key},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert r_diff_qty.status_code == 409
+
+    r_diff_listing = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(second_listing.id), "quantity": 10.0, "idempotency_key": valid_uuid_key},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert r_diff_listing.status_code == 409
+
+    # 6. Maximum length (128 chars) succeeds; excessive length (129) in body OR header fails 422
+    max_key = "k" * 128
+    r_max = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 5.0},
+        headers={"Authorization": f"Bearer {buyer_token}", "X-Idempotency-Key": max_key},
+    )
+    assert r_max.status_code == 201
+
+    too_long_key = "x" * 129
+    r_long_body = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 5.0, "idempotency_key": too_long_key},
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert r_long_body.status_code == 422
+
+    r_long_hdr = client.post(
+        "/api/v1/orders",
+        json={"listing_id": str(active_listing.id), "quantity": 5.0},
+        headers={"Authorization": f"Bearer {buyer_token}", "X-Idempotency-Key": too_long_key},
+    )
+    assert r_long_hdr.status_code == 422
+
+

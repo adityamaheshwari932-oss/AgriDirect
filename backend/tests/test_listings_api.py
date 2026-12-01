@@ -1521,3 +1521,71 @@ class TestListingImageStorageConfiguration:
             env_example_path = Path(".env.example")
         content = env_example_path.read_text(encoding="utf-8")
         assert "LISTING_IMAGES_DIR" in content
+
+
+class TestListingInventoryAdjustmentAndStatusSync:
+    """DB-001: Verify manual quantity updates record InventoryAdjustment, sync status, and rollback cleanly."""
+
+    def test_manual_quantity_update_records_inventory_adjustment_and_closes_zero_stock(
+        self, client: TestClient, verified_farmer: User, db_session: Session
+    ):
+        from app.models.order import (
+            CHANGE_TYPE_MANUAL_RESTOCK,
+            CHANGE_TYPE_MANUAL_SHRINKAGE,
+            InventoryAdjustment,
+        )
+
+        create_resp = client.post(
+            "/api/v1/listings",
+            json={
+                "product_name": "Nashik Onions",
+                "title": "Fresh Red Onions",
+                "initial_quantity": 100.0,
+                "unit": "kg",
+                "price_per_unit": 35.0,
+                "status": "active",
+            },
+            headers=auth_header(verified_farmer),
+        )
+        assert create_resp.status_code == 201
+        listing_id = uuid.UUID(create_resp.json()["id"])
+
+        # Shrink stock from 100 to 60 -> manual_shrinkage (-40)
+        shrink_resp = client.patch(
+            f"/api/v1/listings/{listing_id}",
+            json={"available_quantity": 60.0},
+            headers=auth_header(verified_farmer),
+        )
+        assert shrink_resp.status_code == 200
+        assert Decimal(str(shrink_resp.json()["available_quantity"])) == Decimal("60.000")
+
+        # Shrink remaining stock to 0 -> manual_shrinkage (-60) and status transitions to closed
+        zero_resp = client.patch(
+            f"/api/v1/listings/{listing_id}",
+            json={"available_quantity": 0.0},
+            headers=auth_header(verified_farmer),
+        )
+        assert zero_resp.status_code == 200
+        assert zero_resp.json()["status"] == STATUS_CLOSED
+
+        # Reopen closed 0-stock listing by adding stock + setting active in same PATCH
+        restock_resp = client.patch(
+            f"/api/v1/listings/{listing_id}",
+            json={"available_quantity": 45.0, "status": "active"},
+            headers=auth_header(verified_farmer),
+        )
+        assert restock_resp.status_code == 200
+        assert restock_resp.json()["status"] == STATUS_ACTIVE
+
+        adjustments = (
+            db_session.query(InventoryAdjustment)
+            .filter(InventoryAdjustment.listing_id == listing_id)
+            .all()
+        )
+        assert len(adjustments) == 3
+        assert {(a.change_type, a.quantity_delta) for a in adjustments} == {
+            (CHANGE_TYPE_MANUAL_SHRINKAGE, Decimal("-40.000")),
+            (CHANGE_TYPE_MANUAL_SHRINKAGE, Decimal("-60.000")),
+            (CHANGE_TYPE_MANUAL_RESTOCK, Decimal("45.000")),
+        }
+

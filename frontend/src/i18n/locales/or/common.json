@@ -11,7 +11,7 @@
     "search_placeholder": "ଭାଷା ଖୁଁଜୁନ / Search language...",
     "current_language": "ବର୍ତମାନ ଭାଷା",
     "dialog_title": "ଭାଷା ନିର୍ବାଚନ କରୁନ / Select Language",
-    "dialog_aria": "ଭାଷା ନିର୍ବାଚନ ଡାଯ়ାଲଗ",
+    "dialog_aria": "Language selection dialog",
     "clear_search": "ଅନୁସନ୍ଧାନ ବିଲୋପ କରନ୍ତୁ",
     "no_results": "କୋନୋ ଭାଷା ମେଲେନି",
     "all_languages": "ସଂବିଧାନ ସ୍ବୀକୃତ ୨୩ଟି ଭାଷା"
@@ -23,7 +23,7 @@
     "sign_in": "ଲଗ ଇନ",
     "register": "ପଞ୍ଜୀକରଣ କରନ୍ତୁ",
     "sign_out": "ସାଇନ୍ ଆଉଟ୍",
-    "sign_out_aria": "ଏଗ୍ରିଡାଇରେକ୍ଟ থେକେ ସାଇନ୍ ଆଉଟ୍ କରୁନ",
+    "sign_out_aria": "Sign out of AgriDirect",
     "profile": "ପ୍ରୋଫାଇଲ୍",
     "verification": "ଯାଞ୍ଚ",
     "listings": "ଆମାର ଫସଲେର ଲଟ",
@@ -33,14 +33,14 @@
     "messages": "ବାର୍ତ୍ତା",
     "analytics": "ବିଶ୍ଳେଷଣ",
     "reports": "ରିପୋର୍ଟ",
-    "admin_users": "ବ୍ଯବହାରକାରୀ ନିଯ়ନ୍ତ୍ରଣ",
-    "admin_content": "ବିଷଯ়ବସ୍ତୁ ନିଯ়ନ୍ତ୍ରଣ",
+    "admin_users": "User Moderation",
+    "admin_content": "Content Moderation",
     "admin_verification": "ଯାଞ୍ଚ ସାରି",
     "admin_audit": "ଅଡିଟ ଲଗ",
     "admin_analytics": "ପ୍ଲ୍ଯାଟଫର୍ମ ବିଶ୍ଳେଷଣ",
+    "transportation": "ପରିବହନ",
     "open_menu": "ମେନୁ ଖୁଲୁନ",
-    "close_menu": "ମେନୁ ବନ୍ଦ କରନ୍ତୁ",
-    "transportation": "ପରିବହନ"
+    "close_menu": "ମେନୁ ବନ୍ଦ କରନ୍ତୁ"
   },
   "actions": {
     "save": "ସଂରକ୍ଷଣ କରନ୍ତୁ",
@@ -56,19 +56,28 @@
     "back": "ପଛକୁ",
     "next": "ପରବର୍ତ୍ତୀ",
     "close": "ବନ୍ଦ କରନ୍ତୁ",
-    "retry": "ପୁନରାଯ় ଚେଷ୍ଟା କରୁନ",
+    "retry": "Retry",
     "print": "ପ୍ରିନ୍ଟ କରୁନ",
     "refresh": "ରିଫ୍ରେସ୍ କରନ୍ତୁ",
     "view_all": "ସବ ଦେଖନ୍ତୁ",
     "reset": "ରିସେଟ କରୁନ",
     "download": "ଡାଉନଲୋଡ",
     "message": "ବାର୍ତ୍ତା ପାଠାନ",
-    "apply": "ପ୍ରଯ়ୋଗ କରୁନ"
+    "apply": "Apply",
+    "back_to_overview": "Back to Overview",
+    "close_dialog": "Close dialog",
+    "dismiss": "Dismiss notification",
+    "reject": "Reject",
+    "reload": "Reload Page",
+    "reset_filters": "Reset Filters",
+    "sign_in": "Sign In",
+    "view": "View",
+    "view_details": "View Details"
   },
   "labels": {
     "loading": "ଲୋଡ୍ ହେଉଛି...",
-    "no_results": "କୋନୋ ଫଲାଫଲ ପାଓଯ়ା ଯାଯ়ନି",
-    "status": "ଅବସ୍থା",
+    "no_results": "No results found",
+    "status": "Status",
     "date": "ତାରିଖ",
     "amount": "ପରିମାଣ (ଟାକା)",
     "quantity": "ପରିମାଣ",
@@ -87,7 +96,8 @@
     "address": "ଠିକାନା",
     "notes": "ନୋଟ",
     "justification": "ଯୌକ୍ତିକତା",
-    "counterparty": "ବାଣିଜ୍ଯିକ ପକ୍ଷ"
+    "counterparty": "ବାଣିଜ୍ଯିକ ପକ୍ଷ",
+    "you": "You"
   },
   "pagination": {
     "showing_results": "{{total}}-ଏର ମଧ୍ଯେ {{count}} ରେକର୍ଡ ପ୍ରଦର୍ଶିତ",
@@ -96,26 +106,32 @@
     "next": "ପରବର୍ତ୍ତୀ"
   },
   "status": {
-    "active": "ସକ୍ରିଯ়",
+    "active": "Active",
     "pending": "ଅପେକ୍ଷମାଣ",
     "pending_review": "ପର୍ଯାଲୋଚନାଧୀନ",
     "verified": "ଯାଚାଇକୃତ",
-    "unverified": "ଯାଚାଇ କରା ହଯ়ନି",
+    "unverified": "Not Verified",
     "rejected": "ପ୍ରତ୍ଯାଖ୍ଯାତ",
     "restricted": "ସୀମାବଦ୍ଧ",
-    "suspended": "ସ୍থଗିତ",
+    "suspended": "Suspended",
     "blocked": "ଅବରୁଦ୍ଧ",
-    "inactive": "ନିଷ୍କ୍ରିଯ়",
+    "inactive": "Inactive",
     "completed": "ସମ୍ପନ୍ନ",
     "cancelled": "ବାତିଲ",
     "in_transit": "ପରିବହନେ",
-    "arranged": "ବ୍ଯବସ୍থାପିତ",
+    "arranged": "Arranged",
     "disputed": "ବିବାଦପୂର୍ଣ",
     "under_review": "ତଦନ୍ତାଧୀନ",
     "resolved": "ମୀମାଂସିତ",
     "dismissed": "ଖାରିଜ",
     "settled": "ନିଷ୍ପନ୍ନ",
-    "open": "ଉନ୍ମୁକ୍ତ"
+    "open": "ଉନ୍ମୁକ୍ତ",
+    "confirmed": "Confirmed",
+    "done": "Done",
+    "loading": "Loading alerts...",
+    "next": "Next",
+    "submitting": "Submitting...",
+    "void": "Void"
   },
   "units": {
     "kg": "କେଜି",
@@ -136,16 +152,72 @@
     "symbol": "₹"
   },
   "disclaimer": {
-    "pure_trade": "ଏଗ୍ରିଡାଇରେକ୍ଟ କୃଷି ଉৎପାଦକ ଏବଂ ବାଣିଜ୍ଯିକ ବାଣିଜ୍ୟିକ କ୍ରେତାଦେର ମଧ୍ଯେ ସରାସରି ଚୁକ୍ତି ସହଜତର କରେ। ଏଗ୍ରିଡାଇରେକ୍ଟ ପଣ୍ଯେର ମାଲିକାନା ରାଖେ ନା, ଅର୍থ ପ୍ରଦାନ ପ୍ରକ୍ରିଯ়ା କରେ ନା ଏବଂ ପରିବହନ ପରିଚାଲନା କରେ ନା।"
+    "pure_trade": "AgriDirect facilitates direct commercial trade contracts between agricultural producers and commercial buyers. AgriDirect does not own produce, process payments, or manage logistics."
   },
   "footer": {
-    "about": "ଏକଟି ସ୍ବଚ୍ଛ B2B କୃଷି ବଜାର ଯା ଯାଚାଇକୃତ କୃଷକଦେର ସରାସରି ବାଣିଜ୍ଯିକ ବାଣିଜ୍ୟିକ କ୍ରେତା, ପାଇକାର ଏବଂ ଖାଦ୍ଯ ପ୍ରକ୍ରିଯ়ାକରଣ ଉଦ୍ଯୋଗେର ସାথେ ମଧ୍ଯସ୍থତାକାରୀ ଛାଡ়ା ସଂଯୁକ୍ତ କରେ।",
+    "about": "A transparent B2B agricultural marketplace connecting verified farmers directly with commercial buyers, wholesale procurers, and food enterprises without intermediaries.",
     "marketplace": "ବଜାର",
     "farmer_registration": "କୃଷକ ନିବନ୍ଧନ",
     "buyer_registration": "ବାଣିଜ୍ଯିକ ବାଣିଜ୍ୟିକ କ୍ରେତା ନିବନ୍ଧନ",
     "account": "ଅ୍ଯାକାଉନ୍ଟ",
     "choose_role": "ଭୂମିକା ନିର୍ବାଚନ",
-    "copyright": "© {{year}} ଏଗ୍ରିଡାଇରେକ୍ଟ ବଜାର। ସର୍ବସ୍ବତ୍ବ ସଂରକ୍ଷିତ।",
-    "disclaimer": "ଏଗ୍ରିଡାଇରେକ୍ଟ ସରାସରି ବାଣିଜ୍ଯିକ ବାଣିଜ୍ଯ ପରିଚାଲନା ସହଜ କରେ। ଏଟି ପଣ୍ଯେର ମାଲିକ ହଯ় ନା, ଆର୍থିକ ଲେନଦେନ ସମ୍ପାଦନ କରେ ନା ବା ରସଦ ପରିଚାଲନା କରେ ନା।"
-  }
+    "copyright": "© {{year}} AgriDirect Marketplace. All rights reserved.",
+    "disclaimer": "AgriDirect facilitates direct commercial trade. It does not own produce, process financial payments, or manage logistics."
+  },
+  "add": "Add",
+  "approve": "Approve",
+  "back": "Back",
+  "cancel": "Cancel",
+  "characters": "characters",
+  "close": "Close",
+  "close_dialog": "Close dialog",
+  "decline": "Decline",
+  "dismiss": "Dismiss success message",
+  "dismiss_error": "Dismiss error",
+  "downloading": "Downloading...",
+  "error": "Error",
+  "error_generic": "An unexpected error occurred during registration.",
+  "errors": {
+    "network": "Unable to connect to the server. Please check your network connection.",
+    "unexpected": "An unexpected error occurred while saving your profile."
+  },
+  "filters": {
+    "all": "All"
+  },
+  "module_roadmap_notice": "This module is part of the planned AgriDirect implementation roadmap. Production business workflows and API endpoints for this feature will be integrated in subsequent development stages.",
+  "more": "more",
+  "navigation": {
+    "back_to_home": "Back to AgriDirect Home",
+    "home": "Home"
+  },
+  "network_error_retry": "A network error occurred. Please check your connection and retry.",
+  "no": "No",
+  "none": "None",
+  "not_available": "N/A",
+  "not_found_description": "The page you requested does not exist or may have been moved.",
+  "not_found_title": "404 — Page Not Found",
+  "not_provided": "Not provided",
+  "optional": "Optional",
+  "optional_max_chars": "Optional, max 2000 characters",
+  "optional_tag": "(Optional)",
+  "remove": "Remove",
+  "return_to_dashboard": "Return to Dashboard",
+  "return_to_marketplace": "Return to Marketplace Overview",
+  "roles": {
+    "admin": "Administrator",
+    "buyer": "Buyer",
+    "farmer": "Farmer"
+  },
+  "saving": "Saving...",
+  "select_category_opt": "Select Category (Optional)",
+  "size": "Size",
+  "submitting": "Creating Account...",
+  "success": "Success",
+  "type": "Type",
+  "unable_to_load": "Unable to Load Details",
+  "unavailable": "Unavailable",
+  "under_development": "Under Development",
+  "uploading": "Uploading...",
+  "yes": "Yes",
+  "zero_units": "0 units"
 }

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.dependencies import get_current_active_user
+from app.dependencies import get_current_active_user, get_current_permitted_user
 from app.models.user import User
 from app.notifications.schemas import (
     NotificationListResponse,
@@ -43,7 +43,7 @@ def list_notifications(
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     unread_only: Annotated[bool, Query(description="Filter unread notifications only")] = False,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_permitted_user),
     db: Session = Depends(get_db),
 ) -> NotificationListResponse:
     """Retrieve caller's notification inbox."""
@@ -64,7 +64,7 @@ def list_notifications(
     status_code=status.HTTP_200_OK,
 )
 def get_unread_count(
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_permitted_user),
     db: Session = Depends(get_db),
 ) -> NotificationUnreadCountResponse:
     """Retrieve count of unread notifications for caller."""

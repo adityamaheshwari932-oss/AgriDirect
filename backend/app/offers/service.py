@@ -68,6 +68,7 @@ from app.models.requirement_approval import (
     APPROVAL_STATUS_PENDING,
     RequirementFulfillmentApproval,
 )
+from app.models.transporter_connection import TransportConnectionRequest
 from app.models.user import User
 from app.notifications.email import send_email_notification
 from app.offers.repository import OfferRepository
@@ -301,24 +302,24 @@ class OfferService:
             )
         self._ensure_active_verified(recipient, recipient.role)
 
-        # Opposite role validation
-        if current_user.role == recipient.role:
+        # Strict bilateral commercial role pair validation: must be {farmer, buyer}
+        if current_user.role not in ("farmer", "buyer"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only verified farmers and buyers can initiate offers",
+            )
+        if recipient.role not in ("farmer", "buyer") or current_user.role == recipient.role:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Offers must be bilateral between a farmer and a buyer. Both users have role '{current_user.role}'",
+                detail=f"Offers must be bilateral between a farmer and a buyer (got '{current_user.role}' and '{recipient.role}')",
             )
 
         if current_user.role == "farmer":
             farmer_id = current_user.id
             buyer_id = recipient.id
-        elif current_user.role == "buyer":
+        else:
             buyer_id = current_user.id
             farmer_id = recipient.id
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only verified farmers and buyers can initiate offers",
-            )
 
         # Conversation handling: reuse existing or create atomically
         conv = self.repo.get_or_create_conversation(farmer_id=farmer_id, buyer_id=buyer_id)
@@ -526,11 +527,23 @@ class OfferService:
                 detail=f"Offer with ID '{offer_id}' not found",
             )
 
-        # 2. Authorization: only the recipient can accept
+        # 2. Authorization: only the recipient can accept, and sender must still be active & verified
         if offer.recipient_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the recipient of a pending offer can accept it",
+            )
+
+        sender = self.db.query(User).filter(User.id == offer.sender_id).first()
+        if (
+            not sender
+            or sender.role not in ("farmer", "buyer")
+            or sender.account_status != "active"
+            or sender.verification_status != "verified"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Offer sender account is no longer active and verified",
             )
 
         # 3. Status and expiry check under lock
@@ -670,6 +683,24 @@ class OfferService:
             current_user=current_user,
             order_number=order_number,
         )
+
+        # Link any pre-existing offer-level transport requests cleanly to the new Order
+        offer_transport_reqs = (
+            self.db.query(TransportConnectionRequest)
+            .filter(
+                TransportConnectionRequest.offer_id == offer.id,
+                TransportConnectionRequest.order_id.is_(None),
+            )
+            .all()
+        )
+        for t_req in offer_transport_reqs:
+            t_req.order_id = order.id
+            if (
+                t_req.status in ("counterparty_approved", "approved")
+                and order.transporter_id is None
+            ):
+                order.transporter_id = t_req.transporter_id
+                order.transport_status = "assigned"
 
         # 9. Apply listing deductions and append InventoryAdjustment audit rows
         for lid, needed_qty in listing_demand.items():

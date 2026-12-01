@@ -1,15 +1,15 @@
 {
-  "title": "ادائيگي एवं अनुबंध تڪرار",
-  "subtitle": "यदि شرح्ज ادائيگي स्هوनांतरण आपके बैंक खाते में परिलक्षित नहीं होता है तो शिकायत شرح्ज करें",
-  "file_complaint_button": "ادائيگي रिकॉर्ड पर تڪرار شرح्ज करें",
-  "modal_title": "औपचारिक ادائيگي تڪرار شرح्ज करें",
-  "reason_label": "تڪرار का कारण एवं औचित्य",
-  "reason_placeholder": "स्पष्ट रूप से बताएं कि यह स्هوनांतरण क्यों تڪرارित है (उदा. बैंक स्टेटमेंट में UTR नहीं मिला, राशि बेमेल)...",
-  "evidence_label": "बैंक स्टेटमेंट साक्ष्य अपलोड करें (PDF, PNG)",
-  "submit_complaint": "प्लेटफ़ॉर्म نگراني के लिए تڪرار جمع ڪريو",
-  "status_open": "تڪرار खुला",
-  "status_under_review": "व्यवस्هوपक جائزوधीन",
-  "status_resolved": "تڪرار सुलझाया गया",
-  "status_dismissed": "शिकायत खारिज",
-  "admin_resolution_notes": "व्यवस्هوपक मध्यस्थता टिप्पणियाँ"
+  "title": "Payment & Contract Disputes",
+  "subtitle": "File a dispute complaint if a recorded payment transfer does not reflect in your account",
+  "file_complaint_button": "Dispute Payment Record",
+  "modal_title": "File Formal Payment Dispute",
+  "reason_label": "Dispute Justification & Reason",
+  "reason_placeholder": "State clearly why this transfer is disputed (e.g. UTR not found in bank statement, amount mismatch)...",
+  "evidence_label": "Upload Bank Statement Evidence (PDF, PNG)",
+  "submit_complaint": "Submit Dispute for Platform Moderation",
+  "status_open": "Dispute Open",
+  "status_under_review": "Under Review by Admin",
+  "status_resolved": "Dispute Resolved",
+  "status_dismissed": "Complaint Dismissed",
+  "admin_resolution_notes": "Administrator Mediation Notes"
 }

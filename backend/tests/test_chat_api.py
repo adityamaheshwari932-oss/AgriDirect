@@ -353,7 +353,7 @@ class TestConversationCreation:
             json={"requirement_id": str(req.id)},
         )
         assert resp.status_code == 403
-        assert "verified farmers" in resp.json()["detail"].lower()
+        assert "verified" in resp.json()["detail"].lower()
 
     def test_self_conversation_rejected(self, client, db_session):
         farmer = seed_farmer(db_session)
@@ -662,8 +662,11 @@ class TestAttachmentsAndSecurity:
         )
         msg_id = m_resp.json()["id"]
 
-        # Valid JPEG magic bytes: \xff\xd8\xff
-        jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF" + b"\x00" * 100
+        from PIL import Image as _Image
+
+        buf = io.BytesIO()
+        _Image.new("RGB", (4, 4), color=(20, 140, 60)).save(buf, format="JPEG")
+        jpeg_bytes = buf.getvalue()
         files = {"file": ("sample.jpg", io.BytesIO(jpeg_bytes), "image/jpeg")}
 
         att_resp = client.post(
@@ -826,7 +829,11 @@ class TestAttachmentsAndSecurity:
         )
         msg_id = m_resp.json()["id"]
 
-        jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF" + b"\x01" * 80
+        from PIL import Image as _Image
+
+        buf = io.BytesIO()
+        _Image.new("RGB", (4, 4), color=(10, 90, 200)).save(buf, format="JPEG")
+        jpeg_bytes = buf.getvalue()
         files = {"file": ("sample.jpg", io.BytesIO(jpeg_bytes), "image/jpeg")}
         att_resp = client.post(
             f"/api/v1/conversations/{conv_id}/messages/{msg_id}/attachments",

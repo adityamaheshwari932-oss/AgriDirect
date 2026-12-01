@@ -43,12 +43,14 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
       const file = e.target.files[0];
 
       if (file.size > MAX_SIZE_BYTES) {
+        setSelectedFile(null);
         setError(t("messaging:file_size_error", "File size exceeds 10 MB limit."));
         return;
       }
 
       const ext = "." + (file.name.split(".").pop()?.toLowerCase() || "");
       if (!ALLOWED_EXTENSIONS.includes(ext)) {
+        setSelectedFile(null);
         setError(
           t(
             "messaging:unsupported_file_error",

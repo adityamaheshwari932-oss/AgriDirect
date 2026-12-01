@@ -297,11 +297,15 @@ class AnalyticsService:
                 ),
             )
 
-        # Diversity passed: check participant volume concentration
+        # Diversity passed: check participant volume concentration & price dominance
         total_qty = sum((l.available_quantity for l in matched_listings), Decimal("0.000"))
         farmer_quantities: Dict[uuid.UUID, Decimal] = defaultdict(Decimal)
+        farmer_obs_counts: Dict[uuid.UUID, int] = defaultdict(int)
+        farmer_price_sums: Dict[uuid.UUID, Decimal] = defaultdict(Decimal)
         for l in matched_listings:
             farmer_quantities[l.farmer_id] += l.available_quantity
+            farmer_obs_counts[l.farmer_id] += 1
+            farmer_price_sums[l.farmer_id] += Decimal(str(l.price_per_unit))
 
         max_farmer_share = (
             max(farmer_quantities.values()) / total_qty if total_qty > 0 else Decimal("0")
@@ -309,9 +313,66 @@ class AnalyticsService:
         qty_suppressed = max_farmer_share >= Decimal("0.50")
 
         prices = [Decimal(str(l.price_per_unit)) for l in matched_listings]
-        avg_price = round(sum(prices) / len(prices), 2) if prices else None
-        min_price = min(prices) if prices else None
-        max_price = max(prices) if prices else None
+        p_sum = sum(prices, Decimal("0.00"))
+        max_obs_share = (
+            max(farmer_obs_counts.values()) / n_listings if n_listings > 0 else 0.0
+        )
+        max_price_share = (
+            max(farmer_price_sums.values()) / p_sum if p_sum > Decimal("0") else Decimal("0")
+        )
+        arithmetic_mean_suppressed = (
+            qty_suppressed
+            or (max_obs_share >= 0.50)
+            or (max_price_share >= Decimal("0.50"))
+        )
+        avg_price = (
+            round(p_sum / len(prices), 2)
+            if (prices and not arithmetic_mean_suppressed)
+            else None
+        )
+
+        # Extrema point isolation protection for listed asking prices
+        min_price_suppressed = False
+        max_price_suppressed = False
+        min_price: Optional[Decimal] = None
+        max_price: Optional[Decimal] = None
+        if k_farmers < 5 or not prices:
+            min_price_suppressed = True
+            max_price_suppressed = True
+        else:
+            p_min = min(prices)
+            min_cluster_farmers = {
+                l.farmer_id
+                for l in matched_listings
+                if Decimal(str(l.price_per_unit)) <= p_min * Decimal("1.02")
+            }
+            if len(min_cluster_farmers) >= 2:
+                min_price = round(p_min, 2)
+            else:
+                min_price_suppressed = True
+
+            p_max = max(prices)
+            max_cluster_farmers = {
+                l.farmer_id
+                for l in matched_listings
+                if Decimal(str(l.price_per_unit)) >= p_max * Decimal("0.98")
+            }
+            if len(max_cluster_farmers) >= 2:
+                max_price = round(p_max, 2)
+            else:
+                max_price_suppressed = True
+
+        any_suppressed = (
+            qty_suppressed
+            or arithmetic_mean_suppressed
+            or min_price_suppressed
+            or max_price_suppressed
+        )
+        suppression_reason = None
+        if qty_suppressed or arithmetic_mean_suppressed:
+            suppression_reason = "PARTICIPANT_DOMINANCE"
+        elif min_price_suppressed or max_price_suppressed:
+            suppression_reason = "INSUFFICIENT_PARTICIPANTS"
 
         return ListedSupplySummary(
             unit=active_unit,
@@ -324,18 +385,18 @@ class AnalyticsService:
             min_asking_price=min_price,
             max_asking_price=max_price,
             privacy=PrivacyMeta(
-                is_suppressed=qty_suppressed,
-                suppression_reason="PARTICIPANT_DOMINANCE" if qty_suppressed else None,
+                is_suppressed=any_suppressed,
+                suppression_reason=suppression_reason,
                 distinct_farmers_band=to_count_band(k_farmers),
                 distinct_buyers_band=None,
                 observations_count_band=to_count_band(n_listings),
                 quantity_suppressed=qty_suppressed,
                 gross_value_suppressed=False,
                 vwap_suppressed=False,
-                arithmetic_mean_suppressed=False,
+                arithmetic_mean_suppressed=arithmetic_mean_suppressed,
                 median_suppressed=False,
-                min_price_suppressed=False,
-                max_price_suppressed=False,
+                min_price_suppressed=min_price_suppressed,
+                max_price_suppressed=max_price_suppressed,
             ),
         )
 
@@ -767,15 +828,48 @@ class AnalyticsService:
                 1 for r in matched_reqs if r.price_condition == PRICE_CONDITION_EXACT
             )
 
-            target_prices = [
-                Decimal(str(r.target_price_per_unit))
-                for r in matched_reqs
-                if r.target_price_per_unit is not None
+            reqs_with_price = [
+                r for r in matched_reqs if r.target_price_per_unit is not None
             ]
+            target_prices = [
+                Decimal(str(r.target_price_per_unit)) for r in reqs_with_price
+            ]
+            k_price_buyers = len({r.buyer_id for r in reqs_with_price})
+            b_price_obs: Dict[uuid.UUID, int] = defaultdict(int)
+            b_price_sums: Dict[uuid.UUID, Decimal] = defaultdict(Decimal)
+            for r in reqs_with_price:
+                b_price_obs[r.buyer_id] += 1
+                b_price_sums[r.buyer_id] += Decimal(str(r.target_price_per_unit))
+
+            p_sum = sum(target_prices, Decimal("0.00"))
+            max_price_obs_share = (
+                max(b_price_obs.values()) / len(reqs_with_price)
+                if reqs_with_price
+                else 0.0
+            )
+            max_price_sum_share = (
+                max(b_price_sums.values()) / p_sum if p_sum > Decimal("0") else Decimal("0")
+            )
+            avg_target_suppressed = (
+                demand_qty_suppressed
+                or (k_price_buyers < 3)
+                or (len(reqs_with_price) < 3)
+                or (max_price_obs_share >= 0.50)
+                or (max_price_sum_share >= Decimal("0.50"))
+            )
             avg_target = (
-                round(sum(target_prices) / len(target_prices), 2)
-                if target_prices
+                round(p_sum / len(target_prices), 2)
+                if (target_prices and not avg_target_suppressed)
                 else None
+            )
+            demand_any_suppressed = demand_qty_suppressed or avg_target_suppressed
+            demand_suppression_reason = (
+                "PARTICIPANT_DOMINANCE"
+                if (
+                    demand_qty_suppressed
+                    or (k_price_buyers >= 3 and (max_price_obs_share >= 0.50 or max_price_sum_share >= Decimal("0.50")))
+                )
+                else ("INSUFFICIENT_PARTICIPANTS" if avg_target_suppressed else None)
             )
 
             active_demand = ActiveDemandSummary(
@@ -789,38 +883,68 @@ class AnalyticsService:
                 exact_price_requirements_count=exact_count,
                 average_target_price=avg_target,
                 privacy=PrivacyMeta(
-                    is_suppressed=demand_qty_suppressed,
-                    suppression_reason="PARTICIPANT_DOMINANCE" if demand_qty_suppressed else None,
+                    is_suppressed=demand_any_suppressed,
+                    suppression_reason=demand_suppression_reason,
                     distinct_farmers_band=None,
                     distinct_buyers_band=to_count_band(k_buyers),
                     observations_count_band=to_count_band(n_reqs),
                     quantity_suppressed=demand_qty_suppressed,
                     gross_value_suppressed=False,
                     vwap_suppressed=False,
-                    arithmetic_mean_suppressed=False,
+                    arithmetic_mean_suppressed=avg_target_suppressed,
                     median_suppressed=False,
                     min_price_suppressed=False,
                     max_price_suppressed=False,
                 ),
             )
 
-        # Permanent Audited Fulfillment & Closed Residuals
-        appr_vol, appr_cnt, res_vol = AnalyticsRepository.get_concluded_demand_audit(
+        # Permanent Audited Fulfillment & Closed Residuals (k-anonymity + dominance suppressed)
+        concluded_raw = AnalyticsRepository.get_concluded_demand_audit(
             db,
             product_name=product_name,
             category_id=category_id,
             state=effective_state,
             city=effective_city,
-            unit=active_unit,
+            unit=active_unit or unit,
             start_dt=start_dt,
             end_dt=end_dt,
         )
+        appr_rows = concluded_raw["approval_rows"]
+        closed_rows = concluded_raw["closed_rows"]
+        audit_unit = concluded_raw["unit"] or active_unit
+
+        concluded_buyers = {r["buyer_id"] for r in appr_rows} | {
+            r["buyer_id"] for r in closed_rows
+        }
+        k_concluded_buyers = len(concluded_buyers)
+        appr_vol = sum((Decimal(str(r["qty"])) for r in appr_rows), Decimal("0.000"))
+        appr_cnt = len(appr_rows)
+        res_vol = sum((Decimal(str(r["qty"])) for r in closed_rows), Decimal("0.000"))
+
+        buyer_appr_vol: Dict[uuid.UUID, Decimal] = defaultdict(Decimal)
+        for r in appr_rows:
+            buyer_appr_vol[r["buyer_id"]] += Decimal(str(r["qty"]))
+        buyer_closed_vol: Dict[uuid.UUID, Decimal] = defaultdict(Decimal)
+        for r in closed_rows:
+            buyer_closed_vol[r["buyer_id"]] += Decimal(str(r["qty"]))
+
+        appr_dominated = bool(
+            appr_vol > Decimal("0")
+            and max(buyer_appr_vol.values()) / appr_vol >= Decimal("0.50")
+        )
+        res_dominated = bool(
+            res_vol > Decimal("0")
+            and max(buyer_closed_vol.values()) / res_vol >= Decimal("0.50")
+        )
+        concluded_suppressed = k_concluded_buyers < 3 or appr_dominated or res_dominated
 
         concluded_audit = ConcludedDemandAudit(
-            unit=active_unit,
-            audited_approved_fulfillment_quantity=appr_vol,
-            approved_fulfillments_count=appr_cnt,
-            closed_residual_unfulfilled_quantity=res_vol,
+            unit=audit_unit,
+            audited_approved_fulfillment_quantity=None if concluded_suppressed else appr_vol,
+            approved_fulfillments_count=None if concluded_suppressed else appr_cnt,
+            closed_residual_unfulfilled_quantity=None if concluded_suppressed else res_vol,
+            is_suppressed=concluded_suppressed,
+            distinct_buyers_band=to_count_band(k_concluded_buyers),
             includes_soft_deleted_requirements=True,
             audit_note=(
                 "Approved requirement fulfillments are permanently retained regardless "

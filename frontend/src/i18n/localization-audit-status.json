@@ -1,0 +1,275 @@
+{
+  "schema_version": 1,
+  "english_total_keys": 2181,
+  "english_namespaces": 21,
+  "ui_keys_newly_added_to_english": 1237,
+  "locales": {
+    "as": {
+      "expected_script": "Beng",
+      "total_keys": 2181,
+      "preserved_native_script": 626,
+      "english_fallback_pending_translation": 1555,
+      "purged_wrong_script_entries": 291,
+      "purged_scripts_breakdown": {
+        "Deva": 290,
+        "Gujr": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "bn": {
+      "expected_script": "Beng",
+      "total_keys": 2181,
+      "preserved_native_script": 624,
+      "english_fallback_pending_translation": 1557,
+      "purged_wrong_script_entries": 291,
+      "purged_scripts_breakdown": {
+        "Deva": 290,
+        "Gujr": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "brx": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 915,
+      "english_fallback_pending_translation": 1266,
+      "purged_wrong_script_entries": 2,
+      "purged_scripts_breakdown": {
+        "Guru": 1,
+        "Taml": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "doi": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 917,
+      "english_fallback_pending_translation": 1264,
+      "purged_wrong_script_entries": 0,
+      "purged_scripts_breakdown": {},
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "gu": {
+      "expected_script": "Gujr",
+      "total_keys": 2181,
+      "preserved_native_script": 747,
+      "english_fallback_pending_translation": 1434,
+      "purged_wrong_script_entries": 168,
+      "purged_scripts_breakdown": {
+        "Deva": 168
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "hi": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 935,
+      "english_fallback_pending_translation": 1246,
+      "purged_wrong_script_entries": 0,
+      "purged_scripts_breakdown": {},
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "kn": {
+      "expected_script": "Knda",
+      "total_keys": 2181,
+      "preserved_native_script": 747,
+      "english_fallback_pending_translation": 1434,
+      "purged_wrong_script_entries": 168,
+      "purged_scripts_breakdown": {
+        "Deva": 168
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "kok": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 915,
+      "english_fallback_pending_translation": 1266,
+      "purged_wrong_script_entries": 2,
+      "purged_scripts_breakdown": {
+        "Knda": 2
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "ks": {
+      "expected_script": "Arab",
+      "total_keys": 2181,
+      "preserved_native_script": 154,
+      "english_fallback_pending_translation": 2027,
+      "purged_wrong_script_entries": 763,
+      "purged_scripts_breakdown": {
+        "Deva": 762,
+        "Guru": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "mai": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 917,
+      "english_fallback_pending_translation": 1264,
+      "purged_wrong_script_entries": 0,
+      "purged_scripts_breakdown": {},
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "ml": {
+      "expected_script": "Mlym",
+      "total_keys": 2181,
+      "preserved_native_script": 747,
+      "english_fallback_pending_translation": 1434,
+      "purged_wrong_script_entries": 168,
+      "purged_scripts_breakdown": {
+        "Deva": 168
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "mni": {
+      "expected_script": "Mtei",
+      "total_keys": 2181,
+      "preserved_native_script": 434,
+      "english_fallback_pending_translation": 1747,
+      "purged_wrong_script_entries": 483,
+      "purged_scripts_breakdown": {
+        "Beng": 281,
+        "Deva": 290,
+        "Gujr": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Existing Meitei entries show signs of prior automated Bengali-to-Meitei script conversion and require native Manipuri review; fallback English keys also require translation."
+    },
+    "mr": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 912,
+      "english_fallback_pending_translation": 1269,
+      "purged_wrong_script_entries": 3,
+      "purged_scripts_breakdown": {
+        "Beng": 1,
+        "Knda": 2
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "ne": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 917,
+      "english_fallback_pending_translation": 1264,
+      "purged_wrong_script_entries": 0,
+      "purged_scripts_breakdown": {},
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "or": {
+      "expected_script": "Orya",
+      "total_keys": 2181,
+      "preserved_native_script": 492,
+      "english_fallback_pending_translation": 1689,
+      "purged_wrong_script_entries": 425,
+      "purged_scripts_breakdown": {
+        "Beng": 211,
+        "Deva": 290,
+        "Gujr": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "pa": {
+      "expected_script": "Guru",
+      "total_keys": 2181,
+      "preserved_native_script": 625,
+      "english_fallback_pending_translation": 1556,
+      "purged_wrong_script_entries": 290,
+      "purged_scripts_breakdown": {
+        "Deva": 290
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "sa": {
+      "expected_script": "Deva",
+      "total_keys": 2181,
+      "preserved_native_script": 917,
+      "english_fallback_pending_translation": 1264,
+      "purged_wrong_script_entries": 0,
+      "purged_scripts_breakdown": {},
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "sat": {
+      "expected_script": "Olck",
+      "total_keys": 2181,
+      "preserved_native_script": 519,
+      "english_fallback_pending_translation": 1662,
+      "purged_wrong_script_entries": 398,
+      "purged_scripts_breakdown": {
+        "Beng": 211,
+        "Deva": 185,
+        "Gujr": 1,
+        "Mtei": 2
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "sd": {
+      "expected_script": "Arab",
+      "total_keys": 2181,
+      "preserved_native_script": 154,
+      "english_fallback_pending_translation": 2027,
+      "purged_wrong_script_entries": 763,
+      "purged_scripts_breakdown": {
+        "Deva": 762,
+        "Guru": 1
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "ta": {
+      "expected_script": "Taml",
+      "total_keys": 2181,
+      "preserved_native_script": 747,
+      "english_fallback_pending_translation": 1434,
+      "purged_wrong_script_entries": 168,
+      "purged_scripts_breakdown": {
+        "Deva": 168
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "te": {
+      "expected_script": "Telu",
+      "total_keys": 2181,
+      "preserved_native_script": 747,
+      "english_fallback_pending_translation": 1434,
+      "purged_wrong_script_entries": 168,
+      "purged_scripts_breakdown": {
+        "Deva": 168
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    },
+    "ur": {
+      "expected_script": "Arab",
+      "total_keys": 2181,
+      "preserved_native_script": 155,
+      "english_fallback_pending_translation": 2026,
+      "purged_wrong_script_entries": 762,
+      "purged_scripts_breakdown": {
+        "Deva": 762
+      },
+      "requires_human_linguistic_review": true,
+      "review_notes": "Clean target-script entries preserved; corrupted wrong-script and newly synchronized UI keys use English fallback pending human linguistic translation."
+    }
+  }
+}

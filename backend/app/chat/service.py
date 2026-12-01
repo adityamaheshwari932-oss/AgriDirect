@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.chat.repository import ChatRepository
 from app.chat.storage import ChatStorageService
+from app.core.config import get_settings
 from app.models.chat import (
     ATTACHMENT_TYPE_DOCUMENT,
     ATTACHMENT_TYPE_IMAGE,
@@ -70,11 +71,16 @@ class ChatService:
         Returns:
             Tuple of (conversation: Conversation, created: bool).
         """
-        # User account status check
+        # User account status and verification checks
         if current_user.account_status != "active":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User account is suspended or inactive",
+            )
+        if current_user.verification_status != "verified":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Operation requires a verified account",
             )
 
         context_type: Optional[str] = None
@@ -246,6 +252,15 @@ class ChatService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Participant designated as buyer is not a registered buyer",
             )
+        for participant, role_label in ((farmer_user, "farmer"), (buyer_user, "buyer")):
+            if (
+                participant.account_status != "active"
+                or participant.verification_status != "verified"
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Target {role_label} participant must be active and verified",
+                )
 
         # Check for existing canonical conversation between counterparts
         existing = self.repo.get_conversation_between(farmer_id, buyer_id)
@@ -378,6 +393,55 @@ class ChatService:
     # M5-03 & M5-04: Messaging & Message History
     # -------------------------------------------------------------------------
 
+    def _validate_order_for_conversation(
+        self,
+        order_id: Optional[uuid.UUID],
+        conv: Conversation,
+        current_user: User,
+    ) -> None:
+        """Ensure referenced order exists and involves the exact conversation counterparties."""
+        if not order_id:
+            return
+        order = self.db.query(Order).filter(Order.id == order_id).first()
+        if (
+            not order
+            or current_user.id not in (order.farmer_id, order.buyer_id)
+            or {order.farmer_id, order.buyer_id} != {conv.farmer_id, conv.buyer_id}
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Referenced order not found or user is not authorized",
+            )
+
+    def _enforce_attachment_limits(
+        self,
+        *,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: Optional[uuid.UUID] = None,
+    ) -> None:
+        """Enforce per-user, per-conversation, and per-message attachment limits before disk I/O."""
+        settings = get_settings()
+        max_per_user = getattr(settings, "max_chat_attachments_per_user", 200)
+        max_per_conv = getattr(settings, "max_chat_attachments_per_conversation", 50)
+        max_per_msg = getattr(settings, "max_chat_attachments_per_message", 5)
+
+        if self.repo.count_attachments_for_user(user_id) >= max_per_user:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Maximum cumulative chat attachment limit ({max_per_user}) reached for this account",
+            )
+        if self.repo.count_attachments_for_conversation(conversation_id) >= max_per_conv:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Maximum chat attachment limit ({max_per_conv}) reached for this conversation",
+            )
+        if message_id is not None and self.repo.count_attachments_for_message(message_id) >= max_per_msg:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Maximum chat attachment limit ({max_per_msg}) reached for this message",
+            )
+
     def send_message(
         self,
         conversation_id: uuid.UUID,
@@ -407,13 +471,7 @@ class ChatService:
                 detail=f"Message exceeds maximum allowed length of {MAX_MESSAGE_LENGTH} characters",
             )
 
-        if order_id:
-            order = self.db.query(Order).filter(Order.id == order_id).first()
-            if not order or current_user.id not in (order.farmer_id, order.buyer_id):
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Referenced order not found or user is not authorized",
-                )
+        self._validate_order_for_conversation(order_id, conv, current_user)
 
         message = self.repo.create_message(
             conversation_id=conversation_id,
@@ -468,14 +526,16 @@ class ChatService:
         upload_file: UploadFile,
     ) -> MessageAttachment:
         """Validate, store attachment, and persist metadata transactionally with atomic cleanup."""
-        conv = self.repo.get_conversation_by_id(conversation_id)
+        # Canonical lock order: User -> Conversation -> Message
+        self.repo.lock_user(current_user.id)
+        conv = self.repo.get_conversation_by_id(conversation_id, for_update=True)
         if not conv or current_user.id not in (conv.farmer_id, conv.buyer_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Conversation thread not found",
             )
 
-        message = self.repo.get_message_by_id(message_id)
+        message = self.repo.get_message_by_id(message_id, for_update=True)
         if not message or message.conversation_id != conversation_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -486,6 +546,12 @@ class ChatService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cannot attach files to messages sent by another user",
             )
+
+        self._enforce_attachment_limits(
+            user_id=current_user.id,
+            conversation_id=conversation_id,
+            message_id=message_id,
+        )
 
         file_uri, mime_type, file_size, attachment_type = self.storage.save_upload(upload_file)
 
@@ -515,20 +581,40 @@ class ChatService:
         order_id: Optional[uuid.UUID] = None,
     ) -> Tuple[Message, MessageAttachment]:
         """Convenience method to persist a message and its initial attachment in one transaction."""
-        conv = self.repo.get_conversation_by_id(conversation_id)
+        # Canonical lock order: User -> Conversation
+        self.repo.lock_user(current_user.id)
+        conv = self.repo.get_conversation_by_id(conversation_id, for_update=True)
         if not conv or current_user.id not in (conv.farmer_id, conv.buyer_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Conversation thread not found",
             )
 
+        self._validate_order_for_conversation(order_id, conv, current_user)
+
+        cleaned_content = (content or "").strip()
+        if len(cleaned_content) > MAX_MESSAGE_LENGTH:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Message exceeds maximum allowed length of {MAX_MESSAGE_LENGTH} characters",
+            )
+
+        self._enforce_attachment_limits(
+            user_id=current_user.id,
+            conversation_id=conversation_id,
+        )
+
         file_uri, mime_type, file_size, attachment_type = self.storage.save_upload(upload_file)
+        final_content = (
+            cleaned_content
+            or f"Shared {attachment_type}: {upload_file.filename}"[:MAX_MESSAGE_LENGTH]
+        )
 
         try:
             msg = self.repo.create_message(
                 conversation_id=conversation_id,
                 sender_id=current_user.id,
-                content=content or f"Shared {attachment_type}: {upload_file.filename}",
+                content=final_content,
                 message_type=MESSAGE_TYPE_TEXT,
                 order_id=order_id,
                 delivery_status=MESSAGE_STATUS_SENT,
@@ -640,7 +726,7 @@ class ChatService:
         approve: bool,
     ) -> ContactShareRequest:
         """Approve or reject a contact sharing request."""
-        req = self.repo.get_contact_share_request_by_id(request_id)
+        req = self.repo.get_contact_share_request_by_id(request_id, for_update=True)
         if not req:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

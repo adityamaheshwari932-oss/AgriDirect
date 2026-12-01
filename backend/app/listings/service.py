@@ -45,6 +45,11 @@ from app.listings.schemas import (
 )
 from app.listings.storage import ListingImageStorageService
 from app.models.listing import ListingImage, ProduceListing
+from app.models.order import (
+    CHANGE_TYPE_MANUAL_RESTOCK,
+    CHANGE_TYPE_MANUAL_SHRINKAGE,
+    InventoryAdjustment,
+)
 from app.models.user import User
 
 MAX_IMAGES_PER_LISTING = 10
@@ -53,7 +58,7 @@ MAX_IMAGES_PER_LISTING = 10
 PERMITTED_STATUS_TRANSITIONS: Dict[str, set[str]] = {
     STATUS_DRAFT: {STATUS_ACTIVE, STATUS_CLOSED},
     STATUS_ACTIVE: {STATUS_DRAFT, STATUS_CLOSED},
-    STATUS_PARTIALLY_FULFILLED: {STATUS_CLOSED},
+    STATUS_PARTIALLY_FULFILLED: {STATUS_ACTIVE, STATUS_DRAFT, STATUS_CLOSED},
     STATUS_CLOSED: {STATUS_ACTIVE},  # Reopening active if quantity and expiration permit
     STATUS_EXPIRED: {STATUS_CLOSED},
 }
@@ -217,6 +222,24 @@ class ListingService:
             total_pages=total_pages,
         )
 
+    def _is_listing_publicly_visible(self, listing: ProduceListing) -> bool:
+        """Return True iff a produce listing satisfies all public marketplace visibility rules."""
+        now = datetime.now(timezone.utc)
+        expires_at = _ensure_tz_aware(listing.expires_at)
+        farmer = listing.farmer
+        farmer_ok = (
+            farmer is not None
+            and farmer.account_status == "active"
+            and farmer.verification_status == "verified"
+        )
+        return (
+            not listing.is_deleted
+            and listing.status in (STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED)
+            and listing.available_quantity > 0
+            and expires_at > now
+            and farmer_ok
+        )
+
     def get_listing_detail(
         self,
         listing_id: uuid.UUID,
@@ -224,8 +247,8 @@ class ListingService:
     ) -> ProduceListingDetailResponse:
         """Retrieve full details of a listing.
 
-        If caller is owner (or admin), returns full detail regardless of status.
-        If caller is public/buyer, returns detail only if listing is active and not deleted.
+        If caller is active owner (or admin), returns full detail regardless of status.
+        If caller is public/buyer/inactive owner, returns detail only if publicly visible.
         """
         listing = self.repository.get_listing_by_id(listing_id, include_deleted=False)
         if not listing:
@@ -234,11 +257,20 @@ class ListingService:
                 detail=f"Produce listing '{listing_id}' not found",
             )
 
-        is_owner = current_user is not None and (
-            listing.farmer_id == current_user.id or current_user.role == "admin"
+        is_admin = current_user is not None and current_user.role == "admin" and current_user.account_status == "active"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
         )
+        if current_user is not None and listing.farmer_id == current_user.id and current_user.account_status != "active":
+            if listing.status not in (STATUS_ACTIVE, STATUS_PARTIALLY_FULFILLED):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Account is inactive or suspended",
+                )
 
-        if not is_owner and listing.status != STATUS_ACTIVE:
+        if not (is_active_owner or is_admin) and not self._is_listing_publicly_visible(listing):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Produce listing '{listing_id}' is not currently available",
@@ -252,8 +284,8 @@ class ListingService:
         user: User,
         payload: ListingUpdate,
     ) -> ProduceListingDetailResponse:
-        """Update permitted fields on a produce listing owned by caller."""
-        listing = self._get_owned_listing(listing_id, user)
+        """Update permitted fields on a produce listing owned by caller with FOR UPDATE locking."""
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
 
         data = payload.model_dump(exclude_unset=True)
         if not data:
@@ -268,24 +300,40 @@ class ListingService:
                     detail=f"Category with ID '{data['category_id']}' does not exist or is inactive",
                 )
 
-        # Validate status transition if requested
-        if "status" in data and data["status"] is not None:
-            new_status = data["status"]
-            effective_expires = data.get("expires_at", listing.expires_at)
-            self._validate_status_transition(
-                listing, new_status, effective_expires_at=effective_expires
+        # Validate quantity consistency under locked row state
+        old_avail = Decimal(str(listing.available_quantity))
+        new_initial = (
+            Decimal(str(data["initial_quantity"]))
+            if "initial_quantity" in data and data["initial_quantity"] is not None
+            else Decimal(str(listing.initial_quantity))
+        )
+        new_avail = (
+            Decimal(str(data["available_quantity"]))
+            if "available_quantity" in data and data["available_quantity"] is not None
+            else old_avail
+        )
+
+        if new_avail < Decimal("0"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Available quantity cannot be negative",
+            )
+        if new_avail > new_initial:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Available quantity ({new_avail}) cannot exceed initial quantity ({new_initial})",
             )
 
-        # Validate quantity consistency
-        new_initial = data.get("initial_quantity", listing.initial_quantity)
-        new_avail = data.get("available_quantity", listing.available_quantity)
-
-        if new_avail is not None and new_initial is not None:
-            if new_avail > new_initial:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"Available quantity ({new_avail}) cannot exceed initial quantity ({new_initial})",
-                )
+        # Validate status transition if requested using updated effective quantity/expiry
+        effective_expires = data.get("expires_at", listing.expires_at)
+        if "status" in data and data["status"] is not None:
+            new_status = data["status"]
+            self._validate_status_transition(
+                listing,
+                new_status,
+                effective_expires_at=effective_expires,
+                effective_available_quantity=new_avail,
+            )
 
         # Validate expiration timestamp
         if "expires_at" in data and data["expires_at"] is not None:
@@ -296,7 +344,38 @@ class ListingService:
                     detail="Listing expiration timestamp must be in the future",
                 )
 
-        updated = self.repository.update_listing(listing, data)
+        # Keep listing status synchronized when stock drops to zero
+        target_status = data.get("status", listing.status)
+        if new_avail == Decimal("0") and target_status != STATUS_DRAFT:
+            data["status"] = STATUS_CLOSED
+
+        quantity_delta = new_avail - old_avail
+        try:
+            updated = self.repository.update_listing(listing, data, commit=False)
+            if quantity_delta != Decimal("0"):
+                change_type = (
+                    CHANGE_TYPE_MANUAL_RESTOCK
+                    if quantity_delta > Decimal("0")
+                    else CHANGE_TYPE_MANUAL_SHRINKAGE
+                )
+                self.repository.add_inventory_adjustment(
+                    InventoryAdjustment(
+                        listing_id=listing.id,
+                        order_id=None,
+                        change_type=change_type,
+                        quantity_delta=quantity_delta,
+                        recorded_by_user_id=user.id,
+                        notes=(
+                            f"Manual inventory update from {old_avail} to {new_avail}"
+                        ),
+                    )
+                )
+            self.repository.db.commit()
+            self.repository.db.refresh(updated)
+        except Exception:
+            self.repository.db.rollback()
+            raise
+
         loaded = self.repository.get_listing_by_id(updated.id) or updated
         return self._to_detail_response(loaded)
 
@@ -306,17 +385,26 @@ class ListingService:
         user: User,
         payload: ListingStatusUpdate,
     ) -> ProduceListingDetailResponse:
-        """Transition listing availability/status using documented transitions."""
-        listing = self._get_owned_listing(listing_id, user)
+        """Transition listing availability/status under an exclusive row lock."""
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
         self._validate_status_transition(listing, payload.status)
 
-        updated = self.repository.update_listing(listing, {"status": payload.status})
+        try:
+            updated = self.repository.update_listing(
+                listing, {"status": payload.status}, commit=False
+            )
+            self.repository.db.commit()
+            self.repository.db.refresh(updated)
+        except Exception:
+            self.repository.db.rollback()
+            raise
+
         loaded = self.repository.get_listing_by_id(updated.id) or updated
         return self._to_detail_response(loaded)
 
     def soft_delete_listing(self, listing_id: uuid.UUID, user: User) -> None:
-        """Soft-delete a produce listing owned by caller (or by admin)."""
-        listing = self.repository.get_listing_by_id(listing_id, include_deleted=True)
+        """Soft-delete a produce listing owned by caller (or by admin) under row lock."""
+        listing = self.repository.lock_listing(listing_id, include_deleted=True)
         if not listing:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -332,7 +420,12 @@ class ListingService:
         if listing.is_deleted:
             return
 
-        self.repository.soft_delete_listing(listing)
+        try:
+            self.repository.soft_delete_listing(listing, commit=False)
+            self.repository.db.commit()
+        except Exception:
+            self.repository.db.rollback()
+            raise
 
     # -----------------------------------------------------------------------
     # Marketplace Catalog (Public)
@@ -406,7 +499,7 @@ class ListingService:
         display_order: int = 0,
     ) -> ListingImageResponse:
         """Upload and attach a photographic asset to a listing owned by caller."""
-        listing = self._get_owned_listing(listing_id, user)
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
 
         current_count = self.repository.count_listing_images(listing_id)
         settings = get_settings()
@@ -447,7 +540,7 @@ class ListingService:
         upload_files: List[UploadFile],
     ) -> List[ListingImageResponse]:
         """Batch upload multiple images for a produce listing owned by caller."""
-        listing = self._get_owned_listing(listing_id, user)
+        listing = self._get_owned_listing(listing_id, user, for_update=True)
         settings = get_settings()
         max_images = getattr(settings, "max_product_images_per_listing", MAX_IMAGES_PER_LISTING)
 
@@ -500,25 +593,28 @@ class ListingService:
                 detail=f"Listing '{listing_id}' not found",
             )
 
-        is_owner = current_user is not None and (listing.farmer_id == current_user.id)
-        is_admin = current_user is not None and (current_user.role == "admin")
-
-        if not (is_owner or is_admin):
-            now = datetime.now(timezone.utc)
-            expires_at = _ensure_tz_aware(listing.expires_at)
-            farmer = listing.farmer
-            farmer_active_and_verified = (
-                farmer is not None
-                and farmer.account_status == "active"
-                and farmer.verification_status == "verified"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
+        )
+        is_admin = (
+            current_user is not None
+            and current_user.role == "admin"
+            and current_user.account_status == "active"
+        )
+        if (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is inactive or suspended",
             )
-            if (
-                listing.is_deleted
-                or listing.status != STATUS_ACTIVE
-                or listing.available_quantity <= 0
-                or expires_at <= now
-                or not farmer_active_and_verified
-            ):
+
+        if not (is_active_owner or is_admin):
+            if not self._is_listing_publicly_visible(listing):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Listing '{listing_id}' not found",
@@ -553,7 +649,7 @@ class ListingService:
         user: User,
     ) -> None:
         """Delete an image attached to a listing owned by caller."""
-        self._get_owned_listing(listing_id, user)
+        self._get_owned_listing(listing_id, user, for_update=True)
 
         image = self.repository.get_listing_image(image_id=image_id, listing_id=listing_id)
         if not image:
@@ -584,7 +680,7 @@ class ListingService:
         user: User,
     ) -> ListingImageResponse:
         """Mark an image as primary thumbnail for a listing owned by caller."""
-        self._get_owned_listing(listing_id, user)
+        self._get_owned_listing(listing_id, user, for_update=True)
 
         updated = self.repository.set_primary_image(listing_id=listing_id, image_id=image_id)
         if not updated:
@@ -624,25 +720,28 @@ class ListingService:
                 detail=f"Image '{image_id}' not found",
             )
 
-        is_owner = current_user is not None and (listing.farmer_id == current_user.id)
-        is_admin = current_user is not None and (current_user.role == "admin")
-
-        if not (is_owner or is_admin):
-            now = datetime.now(timezone.utc)
-            expires_at = _ensure_tz_aware(listing.expires_at)
-            farmer = listing.farmer
-            farmer_active_and_verified = (
-                farmer is not None
-                and farmer.account_status == "active"
-                and farmer.verification_status == "verified"
+        is_active_owner = (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status == "active"
+        )
+        is_admin = (
+            current_user is not None
+            and current_user.role == "admin"
+            and current_user.account_status == "active"
+        )
+        if (
+            current_user is not None
+            and listing.farmer_id == current_user.id
+            and current_user.account_status != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is inactive or suspended",
             )
-            if (
-                listing.is_deleted
-                or listing.status != STATUS_ACTIVE
-                or listing.available_quantity <= 0
-                or expires_at <= now
-                or not farmer_active_and_verified
-            ):
+
+        if not (is_active_owner or is_admin):
+            if not self._is_listing_publicly_visible(listing):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Image '{image_id}' not found",
@@ -678,11 +777,20 @@ class ListingService:
                 detail="Account is inactive or suspended",
             )
 
-    def _get_owned_listing(self, listing_id: uuid.UUID, user: User) -> ProduceListing:
+    def _get_owned_listing(
+        self,
+        listing_id: uuid.UUID,
+        user: User,
+        *,
+        for_update: bool = False,
+    ) -> ProduceListing:
         """Retrieve listing ensuring caller is the farmer owner and it is not deleted."""
         self._require_verified_farmer(user)
 
-        listing = self.repository.get_listing_by_id(listing_id, include_deleted=True)
+        if for_update:
+            listing = self.repository.lock_listing(listing_id, include_deleted=True)
+        else:
+            listing = self.repository.get_listing_by_id(listing_id, include_deleted=True)
         if not listing:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -708,6 +816,7 @@ class ListingService:
         listing: ProduceListing,
         new_status: str,
         effective_expires_at: Optional[datetime] = None,
+        effective_available_quantity: Optional[Decimal] = None,
     ) -> None:
         """Validate that a requested status transition is legally permitted."""
         current_status = listing.status
@@ -727,7 +836,12 @@ class ListingService:
         # When reopening to active from closed, ensure quantity > 0 and expiration in future
         if new_status == STATUS_ACTIVE:
             now = datetime.now(timezone.utc)
-            if listing.available_quantity <= 0:
+            target_avail = (
+                effective_available_quantity
+                if effective_available_quantity is not None
+                else listing.available_quantity
+            )
+            if target_avail <= 0:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Cannot activate listing with 0 available quantity",

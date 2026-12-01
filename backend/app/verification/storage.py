@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Set, Tuple
 
 from fastapi import HTTPException, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
 from app.models.verification import MAX_DOCUMENT_SIZE_BYTES
@@ -26,6 +27,21 @@ ALLOWED_MIME_TYPES: Set[str] = {
     "image/png",
     "image/webp",
 }
+FORMAT_MIME_BY_EXTENSION = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+PILLOW_FORMAT_BY_EXTENSION = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
+    ".webp": "WEBP",
+}
+MAX_IMAGE_DIMENSION: int = 8000
+MAX_IMAGE_PIXELS: int = 25_000_000
 CHUNK_SIZE_BYTES: int = 64 * 1024  # 64 KB streaming chunks
 
 
@@ -38,7 +54,7 @@ def validate_file_signature(header: bytes, ext: str, content_type: str) -> None:
         content_type: Normalised MIME content type.
 
     Raises:
-        HTTPException: 422 if signature does not match the claimed format or is truncated.
+        HTTPException: 422 if signature or format tuple is mismatched or truncated.
     """
     if len(header) < 4:
         raise HTTPException(
@@ -46,30 +62,82 @@ def validate_file_signature(header: bytes, ext: str, content_type: str) -> None:
             detail="File is truncated or too small to verify file format signature",
         )
 
-    if ext == ".pdf" or content_type == "application/pdf":
+    expected_mime = FORMAT_MIME_BY_EXTENSION.get(ext)
+    if not expected_mime or expected_mime != content_type:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid file signature: file extension does not match Content-Type",
+        )
+
+    if ext == ".pdf":
         if not header.startswith(b"%PDF-"):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid file signature: content does not match PDF format",
             )
-    elif ext in (".jpg", ".jpeg") or content_type == "image/jpeg":
+    elif ext in (".jpg", ".jpeg"):
         if not header.startswith(b"\xff\xd8\xff"):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid file signature: content does not match JPEG format",
             )
-    elif ext == ".png" or content_type == "image/png":
+    elif ext == ".png":
         if not header.startswith(b"\x89PNG\r\n\x1a\n"):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid file signature: content does not match PNG format",
             )
-    elif ext == ".webp" or content_type == "image/webp":
+    elif ext == ".webp":
         if len(header) < 12 or not (header.startswith(b"RIFF") and header[8:12] == b"WEBP"):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid file signature: content does not match WebP format",
             )
+
+
+def validate_kyc_image_content(file_path: Path, ext: str) -> None:
+    """Safely inspect and decode KYC image files without mutating Pillow globals."""
+    expected_fmt = PILLOW_FORMAT_BY_EXTENSION.get(ext)
+    if not expected_fmt:
+        return
+
+    try:
+        with Image.open(file_path) as img:
+            if img.width <= 0 or img.height <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Invalid image dimensions",
+                )
+            if (
+                img.width > MAX_IMAGE_DIMENSION
+                or img.height > MAX_IMAGE_DIMENSION
+                or (img.width * img.height) > MAX_IMAGE_PIXELS
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Image resolution exceeds maximum allowed pixel or dimension limits",
+                )
+            if (img.format or "").upper() != expected_fmt:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Decoded image format does not match claimed extension",
+                )
+            img.verify()
+
+        with Image.open(file_path) as img_check:
+            img_check.load()
+    except HTTPException:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Image exceeds decompression bomb pixel limits",
+        ) from exc
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid or corrupted image file content",
+        ) from exc
 
 
 class DocumentStorageService:
@@ -128,11 +196,17 @@ class DocumentStorageService:
         destination_path = (self.upload_dir / stored_filename).resolve()
 
         # Path traversal prevention check
-        if not str(destination_path).startswith(str(self.upload_dir)):
+        try:
+            if not destination_path.is_relative_to(self.upload_dir):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid destination path detected",
+                )
+        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid destination path detected",
-            )
+            ) from exc
 
         total_bytes = len(first_chunk)
         if total_bytes > self.max_size_bytes:
@@ -155,8 +229,11 @@ class DocumentStorageService:
                             detail=f"File exceeds maximum permitted size of {self.max_size_bytes // (1024 * 1024)} MB",
                         )
                     out_file.write(chunk)
+
+            if ext in PILLOW_FORMAT_BY_EXTENSION:
+                validate_kyc_image_content(destination_path, ext)
         except Exception:
-            # Clean up partial file on failure
+            # Clean up partial or invalid file on failure
             if destination_path.exists():
                 destination_path.unlink()
             raise
@@ -182,11 +259,17 @@ class DocumentStorageService:
         rel_path = file_uri.removeprefix("verification/").removeprefix("verification\\")
         resolved_path = (self.upload_dir / rel_path).resolve()
 
-        if not str(resolved_path).startswith(str(self.upload_dir)):
+        try:
+            if not resolved_path.is_relative_to(self.upload_dir):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid file path detected",
+                )
+        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid file path detected",
-            )
+            ) from exc
 
         if not resolved_path.is_file():
             raise HTTPException(
@@ -195,3 +278,15 @@ class DocumentStorageService:
             )
 
         return resolved_path
+
+    def delete_file(self, file_uri: str) -> None:
+        """Safely delete a stored verification file from disk if it exists."""
+        rel_path = file_uri.removeprefix("verification/").removeprefix("verification\\")
+        resolved_path = (self.upload_dir / rel_path).resolve()
+        try:
+            if not resolved_path.is_relative_to(self.upload_dir):
+                return
+        except ValueError:
+            return
+        if resolved_path.is_file():
+            resolved_path.unlink()

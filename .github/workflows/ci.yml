@@ -1,0 +1,196 @@
+name: AgriDirect CI
+
+on:
+  push:
+    branches: ["main", "develop", "fix/*"]
+  pull_request:
+    branches: ["main", "develop"]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend Compile, Lint & Pytest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: agridirect_app
+          POSTGRES_PASSWORD: agridirect
+          POSTGRES_DB: agridirect_module3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U agridirect_app -d agridirect_module3_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies and Ruff
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+
+      - name: Verify Python bytecode compilation
+        run: python -m compileall -q app
+
+      - name: Run Ruff critical bug & syntax checks
+        run: ruff check app --select E9,F63,F7,F82
+
+      - name: Generate ephemeral CI SECRET_KEY and configure environment
+        run: |
+          echo "APP_ENV=testing" >> "$GITHUB_ENV"
+          echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgresql+psycopg://agridirect_app:agridirect@localhost:5432/agridirect_module3_test" >> "$GITHUB_ENV"
+
+      - name: Run unit and SQLite API integration tests
+        run: python -m pytest --ignore=tests/test_alembic_config.py --ignore-glob=tests/test_postgres_*.py -q
+
+      - name: Run Alembic configuration & migration tests
+        run: python -m pytest tests/test_alembic_config.py -q
+
+      - name: Apply Alembic migrations to isolated CI PostgreSQL test database
+        run: alembic upgrade head
+
+      - name: Run isolated PostgreSQL integration & concurrency tests
+        run: python -m pytest tests/test_postgres_*.py -q
+
+  frontend-checks:
+    name: Frontend Lint, Typecheck, Vitest & Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run i18n missing-key parity check
+        run: npm run check:i18n
+
+      - name: Run strict TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run Vitest suite (components, API contracts, i18n & RTL)
+        run: npm test
+
+      - name: Build production Vite bundle
+        run: npm run build
+
+  e2e-smoke:
+    name: Playwright E2E Smoke Suite
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-checks]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend & frontend dependencies + Playwright Chromium
+        run: |
+          pip install -r backend/requirements.txt
+          cd frontend
+          npm ci
+          npx playwright install chromium
+
+      - name: Run Playwright E2E smoke tests against disposable backend
+        working-directory: frontend
+        run: npm run test:e2e
+
+  container-config-check:
+    name: Validate Docker Compose, Image Builds, Nginx & Connectivity
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Nginx configuration syntax
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:alpine nginx -t
+
+      - name: Validate docker-compose configuration with ephemeral CI secrets
+        env:
+          SECRET_KEY: ci-validation-placeholder-secret-not-for-prod
+          POSTGRES_PASSWORD: ci-validation-postgres-password
+        run: docker compose config -q
+
+      - name: Build backend and frontend Docker images
+        env:
+          SECRET_KEY: ci-validation-placeholder-secret-not-for-prod
+          POSTGRES_PASSWORD: ci-validation-postgres-password
+        run: docker compose build
+
+      - name: Start Compose stack and verify service connectivity & Nginx proxy
+        env:
+          APP_ENV: testing
+          POSTGRES_PASSWORD: ci-validation-postgres-password
+          CORS_ALLOWED_ORIGINS: http://localhost:5173
+        run: |
+          export SECRET_KEY="$(openssl rand -hex 32)"
+          docker compose up -d
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://127.0.0.1:5173/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:5173/health
+          curl -fsS http://127.0.0.1:5173/ | grep -qi "agridirect"
+
+      - name: Tear down Compose stack
+        if: always()
+        env:
+          SECRET_KEY: ci-validation-placeholder-secret-not-for-prod
+          POSTGRES_PASSWORD: ci-validation-postgres-password
+        run: docker compose down -v

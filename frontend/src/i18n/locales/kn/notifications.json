@@ -8,5 +8,6 @@
   "type_order": "ಆರ್ಡರ್ ಅಪ್‌ಡೇಟ್",
   "type_offer": "ಆಫರ್ ಪ್ರಸ್ತಾವನೆ",
   "type_verification": "ಪರಿಶೀಲನೆ ಸ್ಥಿತಿ",
-  "type_system": "ವ್ಯವಸ್ಥೆ ಮಾಹಿತಿ"
+  "type_system": "ವ್ಯವಸ್ಥೆ ಮಾಹಿತಿ",
+  "unread_aria": "Notifications ({{count}} unread)"
 }

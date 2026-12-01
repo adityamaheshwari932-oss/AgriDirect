@@ -38,9 +38,9 @@
     "admin_verification": "சரிபார்ப்பு வரிசை",
     "admin_audit": "தணிக்கை பதிவுகள்",
     "admin_analytics": "தள பகுப்பாய்வு",
+    "transportation": "போக்குவரத்து",
     "open_menu": "மெனுவைத் திறக்கவும்",
-    "close_menu": "மெனுவை மூடவும்",
-    "transportation": "போக்குவரத்து"
+    "close_menu": "மெனுவை மூடவும்"
   },
   "actions": {
     "save": "சேமி",
@@ -63,7 +63,16 @@
     "reset": "மீட்டமை",
     "download": "பதிவிறக்கு",
     "message": "செய்தி அனுப்பு",
-    "apply": "பயன்படுத்து"
+    "apply": "பயன்படுத்து",
+    "back_to_overview": "Back to Overview",
+    "close_dialog": "Close dialog",
+    "dismiss": "Dismiss notification",
+    "reject": "Reject",
+    "reload": "Reload Page",
+    "reset_filters": "Reset Filters",
+    "sign_in": "Sign In",
+    "view": "View",
+    "view_details": "View Details"
   },
   "labels": {
     "loading": "ஏற்றுகிறது...",
@@ -87,7 +96,8 @@
     "address": "முகவரி",
     "notes": "குறிப்புகள்",
     "justification": "காரணம்",
-    "counterparty": "வர்த்தக பங்குதாரர்"
+    "counterparty": "வர்த்தக பங்குதாரர்",
+    "you": "You"
   },
   "pagination": {
     "showing_results": "{{total}}-இல் {{count}} பதிவுகள் காட்டப்படுகின்றன",
@@ -115,7 +125,13 @@
     "resolved": "தீர்க்கப்பட்டது",
     "dismissed": "தள்ளுபடி செய்யப்பட்டது",
     "settled": "செலுத்தப்பட்டது",
-    "open": "திறந்துள்ளது"
+    "open": "திறந்துள்ளது",
+    "confirmed": "Confirmed",
+    "done": "Done",
+    "loading": "Loading alerts...",
+    "next": "Next",
+    "submitting": "Submitting...",
+    "void": "Void"
   },
   "units": {
     "kg": "கிலோ",
@@ -147,5 +163,61 @@
     "choose_role": "பங்கைத் தேர்வுசெய்",
     "copyright": "© {{year}} AgriDirect சந்தை. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.",
     "disclaimer": "AgriDirect நேரடி வணிக வர்த்தகத்தை எளிதாக்குகிறது. இது விளைபொருட்களைச் சொந்தமாகக் கொண்டிருக்கவில்லை, பணப் பரிவர்த்தனைகளைச் செய்வதில்லை, தளவாடங்களை நிர்வகிப்பதில்லை."
-  }
+  },
+  "add": "Add",
+  "approve": "Approve",
+  "back": "Back",
+  "cancel": "Cancel",
+  "characters": "characters",
+  "close": "Close",
+  "close_dialog": "Close dialog",
+  "decline": "Decline",
+  "dismiss": "Dismiss success message",
+  "dismiss_error": "Dismiss error",
+  "downloading": "Downloading...",
+  "error": "Error",
+  "error_generic": "An unexpected error occurred during registration.",
+  "errors": {
+    "network": "Unable to connect to the server. Please check your network connection.",
+    "unexpected": "An unexpected error occurred while saving your profile."
+  },
+  "filters": {
+    "all": "All"
+  },
+  "module_roadmap_notice": "This module is part of the planned AgriDirect implementation roadmap. Production business workflows and API endpoints for this feature will be integrated in subsequent development stages.",
+  "more": "more",
+  "navigation": {
+    "back_to_home": "Back to AgriDirect Home",
+    "home": "Home"
+  },
+  "network_error_retry": "A network error occurred. Please check your connection and retry.",
+  "no": "No",
+  "none": "None",
+  "not_available": "N/A",
+  "not_found_description": "The page you requested does not exist or may have been moved.",
+  "not_found_title": "404 — Page Not Found",
+  "not_provided": "Not provided",
+  "optional": "Optional",
+  "optional_max_chars": "Optional, max 2000 characters",
+  "optional_tag": "(Optional)",
+  "remove": "Remove",
+  "return_to_dashboard": "Return to Dashboard",
+  "return_to_marketplace": "Return to Marketplace Overview",
+  "roles": {
+    "admin": "Administrator",
+    "buyer": "Buyer",
+    "farmer": "Farmer"
+  },
+  "saving": "Saving...",
+  "select_category_opt": "Select Category (Optional)",
+  "size": "Size",
+  "submitting": "Creating Account...",
+  "success": "Success",
+  "type": "Type",
+  "unable_to_load": "Unable to Load Details",
+  "unavailable": "Unavailable",
+  "under_development": "Under Development",
+  "uploading": "Uploading...",
+  "yes": "Yes",
+  "zero_units": "0 units"
 }

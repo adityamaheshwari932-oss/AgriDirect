@@ -1135,3 +1135,177 @@ def test_delivery_invalid_state_transitions(client: TestClient, db_session: Sess
     )
     assert res_ack.status_code == 409
 
+
+def test_func001_cancelled_and_disputed_orders_cannot_complete(
+    client: TestClient, db_session: Session, farmer, buyer, listing, farmer_token, buyer_token
+):
+    """FUNC-001: Cancelled and disputed orders cannot transition to completed via delivery ack."""
+    from datetime import date, timedelta
+
+    order, _, _ = create_test_order(db_session, farmer, buyer, listing)
+    res_arr = client.post(
+        f"/api/v1/orders/{order.id}/delivery/arrange",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+        json={
+            "delivery_method": "seller_direct",
+            "delivery_destination_address": "Warehouse 9, Pune",
+            "delivery_arranged_date": str(date.today() + timedelta(days=2)),
+        },
+    )
+    assert res_arr.status_code == 200
+
+    res_mark = client.post(
+        f"/api/v1/orders/{order.id}/delivery/mark-completed",
+        headers={"Authorization": f"Bearer {farmer_token}"},
+    )
+    assert res_mark.status_code == 200
+
+    # Invalid backward arrange_delivery after completion marked -> 409
+    res_rearrange = client.post(
+        f"/api/v1/orders/{order.id}/delivery/arrange",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+        json={
+            "delivery_method": "buyer_pickup",
+            "delivery_destination_address": "Changed dock",
+            "delivery_arranged_date": str(date.today() + timedelta(days=3)),
+        },
+    )
+    assert res_rearrange.status_code == 409
+
+    # Cancel order -> cannot acknowledge delivery afterward (409)
+    res_cancel = client.post(
+        f"/api/v1/orders/{order.id}/cancel",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+        json={"reason": "Buyer cancelled before receipt"},
+    )
+    assert res_cancel.status_code == 200
+
+    res_ack_cancelled = client.post(
+        f"/api/v1/orders/{order.id}/delivery/acknowledge",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert res_ack_cancelled.status_code == 409
+    db_session.refresh(order)
+    assert order.status == "cancelled"
+
+    # Delivery after cancellation -> 409
+    assert (
+        client.post(
+            f"/api/v1/orders/{order.id}/delivery/arrange",
+            headers={"Authorization": f"Bearer {buyer_token}"},
+            json={
+                "delivery_method": "seller_direct",
+                "delivery_destination_address": "Warehouse 9",
+                "delivery_arranged_date": str(date.today() + timedelta(days=2)),
+            },
+        ).status_code
+        == 409
+    )
+
+    # Transport coordination after cancellation -> 409
+    assert (
+        client.post(
+            f"/api/v1/orders/{order.id}/transport-coordination",
+            headers={"Authorization": f"Bearer {buyer_token}"},
+            json={"transport_status": "in_transit"},
+        ).status_code
+        == 409
+    )
+
+    # Disputed order with completion_marked cannot be completed via acknowledge -> 409
+    order_disp, _, _ = create_test_order(db_session, farmer, buyer, listing, order_qty=Decimal("10.000"))
+    order_disp.status = "disputed"
+    order_disp.delivery_status = DELIVERY_STATUS_COMPLETION_MARKED
+    order_disp.delivery_completion_marked_by_user_id = farmer.id
+    db_session.commit()
+
+    res_ack_disp = client.post(
+        f"/api/v1/orders/{order_disp.id}/delivery/acknowledge",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+    )
+    assert res_ack_disp.status_code == 409
+    db_session.refresh(order_disp)
+    assert order_disp.status == "disputed"
+
+
+def test_func001_transport_delivered_does_not_bypass_order_delivery_workflow(
+    client: TestClient, db_session: Session, farmer, buyer, listing, farmer_token, buyer_token
+):
+    """FUNC-001: Setting transport_status='delivered' must not mark delivery_status='completion_marked' or act on completed orders."""
+    from app.models.user import TransporterProfile
+
+    tp_user = User(
+        id=uuid.uuid4(),
+        email="tp.func001@example.com",
+        password_hash="hashed",
+        role="transporter",
+        verification_status="verified",
+        account_status="active",
+    )
+    db_session.add(tp_user)
+    db_session.flush()
+    db_session.add(
+        TransporterProfile(
+            user_id=tp_user.id,
+            business_name="Strict Fleet",
+            contact_name="Suresh",
+            phone_number="9888877777",
+            transport_type="mini_truck",
+            vehicle_capacity_kg=Decimal("3000.00"),
+            vehicle_registration_number="MH-12-SF-0001",
+        )
+    )
+    order, _, _ = create_test_order(db_session, farmer, buyer, listing, order_qty=Decimal("10.000"))
+    order.status = "delivery_arranged"
+    order.delivery_status = DELIVERY_STATUS_ARRANGED
+    order.transporter_id = tp_user.id
+    order.transport_status = "in_transit"
+    db_session.commit()
+
+    tp_token = create_access_token({"sub": str(tp_user.id), "role": "transporter", "status": "verified"})
+
+    # Setting delivered via transport coordination keeps delivery_status unchanged
+    r_deliv = client.post(
+        f"/api/v1/orders/{order.id}/transport-coordination",
+        headers={"Authorization": f"Bearer {tp_token}"},
+        json={"transport_status": "delivered"},
+    )
+    assert r_deliv.status_code == 200
+    assert r_deliv.json()["transport_status"] == "delivered"
+    db_session.refresh(order)
+    assert order.delivery_status == DELIVERY_STATUS_ARRANGED
+    assert order.status == "delivery_arranged"
+
+    # Backward transition delivered -> in_transit is rejected (409)
+    r_back = client.post(
+        f"/api/v1/orders/{order.id}/transport-coordination",
+        headers={"Authorization": f"Bearer {tp_token}"},
+        json={"transport_status": "in_transit"},
+    )
+    assert r_back.status_code == 409
+
+    # Complete the order normally via farmer mark + buyer acknowledge
+    assert (
+        client.post(
+            f"/api/v1/orders/{order.id}/delivery/mark-completed",
+            headers={"Authorization": f"Bearer {farmer_token}"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/orders/{order.id}/delivery/acknowledge",
+            headers={"Authorization": f"Bearer {buyer_token}"},
+        ).status_code
+        == 200
+    )
+
+    # Transport coordination after completion -> 409
+    r_after_complete = client.post(
+        f"/api/v1/orders/{order.id}/transport-coordination",
+        headers={"Authorization": f"Bearer {tp_token}"},
+        json={"transport_status": "cancelled"},
+    )
+    assert r_after_complete.status_code == 409
+
+
