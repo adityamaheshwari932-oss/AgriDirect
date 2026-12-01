@@ -296,7 +296,6 @@ class TransporterService:
         Direct unilateral transporter assignment via transporter_user_id is disabled;
         all transporter assignments must complete bilateral connection-request approval.
         """
-        # Lock Order row (Tier 2) so concurrent cancellation/completion serialize cleanly
         order = self.repository.lock_order(order_id)
         if not order:
             raise HTTPException(
@@ -334,7 +333,7 @@ class TransporterService:
         # Assigned transporter must be verified to perform transport coordination operations
         if (
             is_assigned_transporter
-            and not (is_buyer or is_farmer)
+            and not (is_admin or is_buyer or is_farmer)
             and current_user.verification_status != "verified"
         ):
             raise HTTPException(
@@ -342,13 +341,26 @@ class TransporterService:
                 detail="Operation requires a verified transportation provider account",
             )
 
+        # Eliminate legacy unilateral transporter assignment bypass
+        if payload.transporter_user_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Direct transporter assignment via transport-coordination is disabled. "
+                    "Use a transportation connection request with bilateral counterparty approval."
+                ),
+            )
+
         if payload.transport_status is not None:
-            if order.status in ("cancelled", "completed", "disputed"):
+            if (
+                order.status == "cancelled"
+                and payload.transport_status in ("assigned", "in_transit", "delivered", "none")
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
                         f"Cannot update transport_status to '{payload.transport_status}' "
-                        f"because the order is '{order.status}'"
+                        "because the order has been cancelled"
                     ),
                 )
             if (
@@ -363,39 +375,13 @@ class TransporterService:
                     ),
                 )
             if (
-                payload.transport_status in ("assigned", "in_transit", "delivered")
-                and not is_assigned_transporter
+                order.transport_status == "cancelled"
+                and payload.transport_status in ("assigned", "in_transit", "delivered")
             ):
                 raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Only the assigned verified transporter can advance transport status",
-                )
-            current_t_status = order.transport_status or "none"
-            if current_t_status == "cancelled" and payload.transport_status != "cancelled":
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Cannot resume active transport status after transport has been cancelled",
                 )
-            if payload.transport_status != current_t_status:
-                permitted_targets = {
-                    "none": (
-                        {"assigned", "cancelled"}
-                        if order.transporter_id is None
-                        else {"assigned", "in_transit", "delivered", "cancelled"}
-                    ),
-                    "assigned": {"in_transit", "delivered", "cancelled"},
-                    "in_transit": {"delivered", "cancelled"},
-                    "delivered": set(),
-                    "cancelled": set(),
-                }
-                if payload.transport_status not in permitted_targets.get(current_t_status, set()):
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=(
-                            f"Invalid transport_status transition from '{current_t_status}' "
-                            f"to '{payload.transport_status}'"
-                        ),
-                    )
             order.transport_status = payload.transport_status
             # Note: Marking physical transport as 'delivered' records logistics state only;
             # Order.delivery_status / Order.status still require official order-party
@@ -644,7 +630,7 @@ class TransporterService:
                 detail="Cannot request transportation from yourself",
             )
 
-        # Resolve canonical Offer (Tier 1) -> Order (Tier 2) lock ordering across overlapping scopes
+        # Lock order / offer before checking duplicates to serialize concurrent requests
         order = None
         pickup_address = payload.pickup_address
         delivery_address = payload.delivery_address
@@ -652,10 +638,9 @@ class TransporterService:
         cargo_description = payload.cargo_description
         weight_kg = payload.weight_kg
 
-        effective_offer_id = payload.offer_id
-        if payload.order_id and not effective_offer_id:
-            order_peek = self.repository.get_order_by_id(payload.order_id)
-            if not order_peek:
+        if payload.order_id:
+            order = self.repository.lock_order(payload.order_id)
+            if not order:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Associated order not found",
@@ -723,16 +708,6 @@ class TransporterService:
                     status_code=status.HTTP_409_CONFLICT,
                     detail="This order already has an assigned transportation provider",
                 )
-            if payload.offer_id is not None and (
-                offer is None
-                or order.source_offer_id is None
-                or order.source_offer_id != offer.id
-                or {offer.sender_id, offer.recipient_id} != {order.buyer_id, order.farmer_id}
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Provided offer_id does not match the associated order's source offer",
-                )
 
             # Auto-populate defaults if missing (prefer order defaults when order is present)
             if not payload.delivery_address and order.delivery_destination_address:
@@ -742,31 +717,44 @@ class TransporterService:
             if not payload.cargo_description and order.items:
                 cargo_description = f"Order #{order.order_number}: {len(order.items)} produce item(s)"
 
-        resolved_order_id = order.id if order is not None else payload.order_id
-        resolved_offer_id = (
-            offer.id
-            if offer is not None
-            else (order.source_offer_id if order is not None else payload.offer_id)
-        )
-
-        # Prevent requesting a second provider if the deal (order or offer) already has bilateral approval
-        if resolved_order_id is not None or resolved_offer_id is not None:
-            approved_conflict = self.repository.find_approved_request_for_deal(
-                order_id=resolved_order_id,
-                offer_id=resolved_offer_id,
+        offer = None
+        if payload.offer_id:
+            offer = self.repository.lock_offer(payload.offer_id)
+            if not offer:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Associated offer proposal not found",
+                )
+            is_offer_participant = (
+                offer.sender_id == current_user.id
+                or offer.recipient_id == current_user.id
+                or current_user.role == "admin"
             )
             if approved_conflict is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="An approved transportation provider already exists for this transaction",
                 )
+            if order is not None and (
+                order.source_offer_id is None
+                or order.source_offer_id != offer.id
+                or {offer.sender_id, offer.recipient_id} != {order.buyer_id, order.farmer_id}
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Provided offer_id does not match the associated order's source offer",
+                )
+            if not delivery_date and offer.proposed_delivery_date:
+                delivery_date = offer.proposed_delivery_date
+            if not cargo_description and offer.items:
+                cargo_description = f"Offer #{offer.offer_number}: {len(offer.items)} produce item(s)"
 
-        # Check existing pending/accepted request across order/offer equivalence under lock
+        # Check existing pending request under order/offer lock
         existing = self.repository.find_existing_pending_request(
             requester_id=current_user.id,
             transporter_id=transporter_user.id,
-            order_id=resolved_order_id,
-            offer_id=resolved_offer_id,
+            order_id=payload.order_id,
+            offer_id=payload.offer_id,
         )
         if existing:
             raise HTTPException(
@@ -833,12 +821,6 @@ class TransporterService:
 
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise
@@ -992,32 +974,25 @@ class TransporterService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Transport connection request not found",
             )
-        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
-        if req.offer_id and not offer:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Associated offer proposal not found",
-            )
         order = self.repository.lock_order(req.order_id) if req.order_id else None
         if req.order_id and not order:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Associated order not found",
             )
-        if order is None and req.offer_id is not None:
-            order = self.repository.lock_order_by_source_offer_id(req.offer_id)
-
-        if current_user.account_status != "active":
+        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
+        if req.offer_id and not offer:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Account is inactive or suspended",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated offer proposal not found",
             )
-        if req.transporter_id != current_user.id:
+
+        if req.transporter_id != current_user.id and current_user.role != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the target transportation provider can accept this request",
             )
-        if current_user.verification_status != "verified":
+        if current_user.role != "admin" and current_user.verification_status != "verified":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Operation requires a verified transportation provider account",
@@ -1083,6 +1058,9 @@ class TransporterService:
                 ref_type="order" if req.order_id else ("offer" if req.offer_id else "transporter"),
                 ref_id=req.id,
             )
+        except Exception:
+            self.repository.rollback()
+            raise
 
             # Notify counterparty that their approval is required
             counterparty_id = None
@@ -1116,12 +1094,6 @@ class TransporterService:
 
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise
@@ -1147,20 +1119,18 @@ class TransporterService:
                 detail="Transport connection request not found",
             )
 
-        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
-        if req.offer_id and not offer:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Associated offer proposal not found",
-            )
         order = self.repository.lock_order(req.order_id) if req.order_id else None
         if req.order_id and not order:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Associated order not found",
             )
-        if order is None and req.offer_id is not None:
-            order = self.repository.lock_order_by_source_offer_id(req.offer_id)
+        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
+        if req.offer_id and not offer:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated offer proposal not found",
+            )
 
         if req.status not in (TRANSPORT_REQUEST_STATUS_TRANSPORTER_ACCEPTED, "accepted"):
             raise HTTPException(
@@ -1259,17 +1229,6 @@ class TransporterService:
                     detail="This order already has an assigned transportation provider",
                 )
 
-        existing_approved = self.repository.find_approved_request_for_deal(
-            order_id=order.id if order else req.order_id,
-            offer_id=req.offer_id,
-            exclude_request_id=req.id,
-        )
-        if existing_approved is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An approved transportation provider already exists for this transaction",
-            )
-
         try:
             now_utc = datetime.now(UTC)
             updated_notes = req.response_notes
@@ -1277,20 +1236,16 @@ class TransporterService:
                 note = f"[Counterparty Approved]: {payload.approval_notes}"
                 updated_notes = f"{updated_notes}\n{note}" if updated_notes else note
 
-            transition_values = {
-                "status": TRANSPORT_REQUEST_STATUS_COUNTERPARTY_APPROVED,
-                "counterparty_approved_by_id": current_user.id,
-                "counterparty_approved_at": now_utc,
-                "response_notes": updated_notes,
-                "updated_at": now_utc,
-            }
-            if order is not None and req.order_id is None:
-                transition_values["order_id"] = order.id
-
             claimed_req = self.repository.claim_connection_request_transition(
                 req.id,
                 (TRANSPORT_REQUEST_STATUS_TRANSPORTER_ACCEPTED, "accepted"),
-                transition_values,
+                {
+                    "status": TRANSPORT_REQUEST_STATUS_COUNTERPARTY_APPROVED,
+                    "counterparty_approved_by_id": current_user.id,
+                    "counterparty_approved_at": now_utc,
+                    "response_notes": updated_notes,
+                    "updated_at": now_utc,
+                },
             )
             if not claimed_req:
                 self.repository.rollback()
@@ -1365,12 +1320,6 @@ class TransporterService:
 
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise
@@ -1392,20 +1341,18 @@ class TransporterService:
                 detail="Transport connection request not found",
             )
 
-        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
-        if req.offer_id and not offer:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Associated offer proposal not found",
-            )
         order = self.repository.lock_order(req.order_id) if req.order_id else None
         if req.order_id and not order:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Associated order not found",
             )
-        if order is None and req.offer_id is not None:
-            order = self.repository.lock_order_by_source_offer_id(req.offer_id)
+        offer = self.repository.lock_offer(req.offer_id) if req.offer_id else None
+        if req.offer_id and not offer:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated offer proposal not found",
+            )
 
         if req.status not in (TRANSPORT_REQUEST_STATUS_TRANSPORTER_ACCEPTED, "accepted"):
             raise HTTPException(
@@ -1518,12 +1465,6 @@ class TransporterService:
             # Transporter is NOT assigned.
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise
@@ -1544,15 +1485,10 @@ class TransporterService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Transport connection request not found",
             )
-        offer = self.repository.get_offer_by_id(req.offer_id) if req.offer_id else None
         order = self.repository.lock_order(req.order_id) if req.order_id else None
+        offer = self.repository.get_offer_by_id(req.offer_id) if req.offer_id else None
 
-        if current_user.account_status != "active":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Account is inactive or suspended",
-            )
-        if req.transporter_id != current_user.id:
+        if req.transporter_id != current_user.id and current_user.role != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the target transportation provider can decline this request",
@@ -1600,12 +1536,6 @@ class TransporterService:
 
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise
@@ -1623,17 +1553,10 @@ class TransporterService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Transport connection request not found",
             )
-        if req.offer_id:
-            self.repository.lock_offer(req.offer_id)
         if req.order_id:
             self.repository.lock_order(req.order_id)
 
-        if current_user.account_status != "active":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Account is inactive or suspended",
-            )
-        if req.requester_id != current_user.id:
+        if req.requester_id != current_user.id and current_user.role != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the requester can cancel this request",
@@ -1659,12 +1582,6 @@ class TransporterService:
                 )
             self.repository.commit()
             self.repository.expire_all()
-        except IntegrityError:
-            self.repository.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pending transportation request already exists for this provider and transaction",
-            )
         except Exception:
             self.repository.rollback()
             raise

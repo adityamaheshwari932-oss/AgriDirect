@@ -7,7 +7,7 @@ ServiceArea, and Order transport coordination.
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.notification import Notification
@@ -32,9 +32,7 @@ class TransporterRepository:
             .first()
         )
 
-    def get_profile_by_id(
-        self, profile_id: uuid.UUID, *, active_verified_only: bool = False
-    ) -> TransporterProfile | None:
+    def get_profile_by_id(self, profile_id: uuid.UUID) -> TransporterProfile | None:
         """Fetch transporter profile by profile primary key."""
         query = (
             self.db.query(TransporterProfile)
@@ -224,16 +222,6 @@ class TransporterRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def lock_order_by_source_offer_id(self, offer_id: uuid.UUID) -> Order | None:
-        """Acquire a PostgreSQL FOR UPDATE row lock on the Order generated from an offer."""
-        stmt = (
-            select(Order)
-            .where(Order.source_offer_id == offer_id)
-            .with_for_update(of=Order)
-            .execution_options(populate_existing=True)
-        )
-        return self.db.execute(stmt).scalar_one_or_none()
-
     def lock_offer(self, offer_id: uuid.UUID) -> Offer | None:
         """Acquire a PostgreSQL FOR UPDATE row lock on Offer."""
         stmt = (
@@ -370,14 +358,7 @@ class TransporterRepository:
         order_id: uuid.UUID | None = None,
         offer_id: uuid.UUID | None = None,
     ) -> TransportConnectionRequest | None:
-        """Check if an active or approved request exists for this transporter and deal scope."""
-        active_or_approved = [
-            "pending",
-            "transporter_accepted",
-            "accepted",
-            "counterparty_approved",
-            "approved",
-        ]
+        """Check if an active pending or awaiting-approval request already exists between requester and transporter for this deal."""
         query = self.db.query(TransportConnectionRequest).filter(
             TransportConnectionRequest.transporter_id == transporter_id,
             TransportConnectionRequest.status.in_(active_or_approved),
